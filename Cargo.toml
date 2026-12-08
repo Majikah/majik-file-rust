@@ -39,7 +39,7 @@ serde_json = "1.0.154"
 base64 = "0.23.1"
 hex = "0.4"
 uuid = { version = "1.29.3", features = ["v4"] }
-jiff = "=1.0.3"
+jiff = "1.0.3"
 thiserror = "2.0.21"
 # Optional Tauri v2 command macros and command integration.
 tauri = { version = "2.12.7", default-features = false, optional = true }
