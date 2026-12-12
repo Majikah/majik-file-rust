@@ -1,9 +1,9 @@
 
 # majik-file
 
-[![Crates.io](https://img.shields.io/crates/v/majik-file.svg?logo=rust&color=D34516)](https://crates.io/crates/majik-file)
-[![Documentation](https://docs.rs/majik-file/badge.svg)](https://docs.rs/majik-file)
-[![License](https://img.shields.io/badge/License-Apache_2.0-D34516.svg)](https://opensource.org/licenses/Apache-2.0)
+[![Developed by Zelijah](https://img.shields.io/badge/Developed%20by-Zelijah-red?logo=github&logoColor=white&style=for-the-badge)](https://thezelijah.world) ![GitHub Sponsors](https://img.shields.io/github/sponsors/jedlsf?style=for-the-badge&label=Sponsors&link=https%3A%2F%2Fgithub.com%2Fsponsors%2Fjedlsf)
+
+[![Crates.io](https://img.shields.io/crates/v/majik-file.svg?logo=rust&color=D34516)](https://crates.io/crates/majik-file) ![crates downloads](https://img.shields.io/crates/d/majik-file?logo=rust&color=D34516&label=Downloads) [![Socket Badge](https://badge.socket.dev/cargo/package/majik-file)](https://badge.socket.dev/cargo/package/majik-file) [![Documentation](https://docs.rs/majik-file/badge.svg)](https://docs.rs/majik-file) [![License](https://img.shields.io/badge/License-Apache_2.0-D34516.svg)](https://opensource.org/licenses/Apache-2.0) ![Rust](https://img.shields.io/badge/Rust-Ready-D34516) 
 
 **Platform-agnostic post-quantum file encryption** for the Majikah ecosystem. This crate is the Rust port of [`@majikah/majik-file`](https://github.com/Majikah/majik-file). The TypeScript implementation is the behavioral and wire-format source of truth.
 
