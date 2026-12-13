@@ -35,3 +35,9 @@ pub use record_framing::{
     MJKB_V4_GCM_TAG_BYTES, MJKB_V4_MANIFEST_RECORD_TYPE, MJKB_V4_MAX_DATA_CIPHERTEXT_BYTES,
     MJKB_V4_MAX_MANIFEST_CIPHERTEXT_BYTES, MJKB_V4_MAX_RECORD_COUNTER, MJKB_V4_RECORD_HEADER_BYTES,
 };
+
+pub use recipient_key_handler::{
+    MjkbV4DecryptIdentity, MjkbV4PreparedPerRecipientKeys, MjkbV4PreparedSharedKeys,
+    MjkbV4RandomBytes, MjkbV4RecipientIdentity, MjkbV4RecipientKeyEnvelope,
+    MjkbV4RecipientKeyHandler, MjkbV4RecipientKeyHandlerOptions,
+};

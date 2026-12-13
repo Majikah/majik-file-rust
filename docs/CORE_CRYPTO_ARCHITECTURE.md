@@ -28,3 +28,28 @@ Existing V1-V3 encryption and decryption functions remain available through `cry
 The Zstandard codec remains the existing `CompressionCodec` implementation. The registry wraps that contract; it does not replace the compressor.
 
 The V4 suite registry is descriptive and validates a reviewed set of primitive IDs. It does not by itself enable V4 writing or decryption. The public facade remains on V3 until the V4 recipient wrapping, authenticated stream reader/writer, and migration path are complete.
+
+
+## MJKB V4 recipient key handling
+
+The V4 recipient-key phase is implemented in `protocol/v4/recipient_key_handler.rs`.
+It resolves ML-KEM, HKDF, and AES-256-GCM handlers from the frozen V4 suite registry,
+then performs one CEK wrapper per explicit participant.
+
+Shared mode creates one CEK and one independently authenticated wrapper for the
+owner and each additional recipient. Per-recipient mode creates an independent
+container ID, CEK, KEM encapsulation, wrapper nonce, and wrapper for each output.
+Recipient entries are sorted by identity fingerprint UTF-8 bytes and duplicate
+account fingerprints or KEM public-key fingerprints are rejected before KEM work.
+
+The wrapping transcript binds the V4 suite, container ID, account fingerprint and
+public identity, KEM KeyId, KEM public-key fingerprint, encapsulation digest, and
+wrapping algorithm. HKDF-SHA-256 and AES-256-GCM are selected only through the
+registered suite handlers. The KEM shared secret, wrapping key, and CEK use
+zeroizing buffers. Decryption may additionally verify the supplied local public
+identity and KEM public key; all recipient-selection, decapsulation, and wrapper
+authentication failures return one generic decryption error.
+
+This phase does not encode the metadata header, encrypt stream records, decrypt
+the final manifest, or activate V4 through the public MajikFile facade. V1–V3
+behavior and the V3 creation default remain unchanged.
