@@ -22,7 +22,7 @@ pub struct CryptoSuiteRegistryDependencies<'a> {
 /// accepted only when every referenced algorithm exists in the supplied
 /// registries and its stream profile is explicitly enabled.
 pub struct CryptoSuiteRegistry {
-    suites: ImmutableHandlerRegistry<&'static str, CryptoSuiteV4>,
+    suites: ImmutableHandlerRegistry<String, CryptoSuiteV4>,
 }
 
 impl CryptoSuiteRegistry {
@@ -83,7 +83,7 @@ impl CryptoSuiteRegistry {
 
         let entries = suites
             .into_iter()
-            .map(|suite| (suite.id, suite))
+            .map(|suite| (suite.id.to_string(), suite))
             .collect::<Vec<_>>();
         Ok(Self {
             suites: ImmutableHandlerRegistry::new(entries, "crypto suite")?,
@@ -91,7 +91,7 @@ impl CryptoSuiteRegistry {
     }
 
     pub fn get(&self, id: &str) -> Option<&CryptoSuiteV4> {
-        self.suites.get(&id)
+        self.suites.get(&id.to_string())
     }
 
     pub fn require(&self, id: &str) -> Result<&CryptoSuiteV4> {
@@ -101,7 +101,7 @@ impl CryptoSuiteRegistry {
     }
 
     pub fn has(&self, id: &str) -> bool {
-        self.suites.has(&id)
+        self.suites.has(&id.to_string())
     }
 
     pub fn list(&self) -> Vec<&CryptoSuiteV4> {
