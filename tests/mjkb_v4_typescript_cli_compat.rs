@@ -16,8 +16,8 @@ use majik_file::core::error::MajikFileError;
 use majik_file::core::types::{MajikFileEncryptionIdentity, MajikFileIdentity};
 use majik_file::protocol::v4::{
     decrypt_mjkb_v4_shared_container, encrypt_mjkb_v4_shared_container,
-    MjkbV4ContainerEncryptOptions, MjkbV4DecryptIdentity, MjkbV4DecryptOptions,
-    MjkbV4FileMetadata, MjkbV4SharedContainerEncryptInput, MjkbV4StagingSink,
+    MjkbV4ContainerEncryptOptions, MjkbV4DecryptIdentity, MjkbV4DecryptOptions, MjkbV4FileMetadata,
+    MjkbV4SharedContainerEncryptInput, MjkbV4StagingSink,
 };
 use serde::Deserialize;
 
@@ -103,7 +103,6 @@ impl MjkbV4StagingSink for MemoryStagingSink {
     }
 }
 
-
 fn read_all(path: &Path) -> Vec<u8> {
     let mut file = File::open(path).expect("open output file");
     let mut bytes = Vec::new();
@@ -120,7 +119,11 @@ fn run_cross_language_case(
     plaintext: &[u8],
     compression_applied: bool,
 ) {
-    let suffix = if compression_applied { "compressed" } else { "raw" };
+    let suffix = if compression_applied {
+        "compressed"
+    } else {
+        "raw"
+    };
     let source_path = working_directory.join(format!("source-{suffix}.bin"));
     let ts_container_path = working_directory.join(format!("typescript-{suffix}.mjkb"));
     let rust_plaintext_path = working_directory.join(format!("rust-decrypted-{suffix}.bin"));
@@ -145,7 +148,10 @@ fn run_cross_language_case(
         encrypt_arguments.push("--compress".to_string());
     }
     let _output = invoke_ts_cli(cli, passphrase, &encrypt_arguments);
-    assert!(ts_container_path.exists(), "TypeScript CLI must produce a container");
+    assert!(
+        ts_container_path.exists(),
+        "TypeScript CLI must produce a container"
+    );
 
     let rust_identity = MjkbV4DecryptIdentity::from(identity);
     let mut ts_container = File::open(&ts_container_path).expect("open TypeScript MJKB file");
