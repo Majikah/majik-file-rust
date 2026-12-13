@@ -1,0 +1,25 @@
+name: Generate Cargo.lock for core crypto dependencies
+
+on:
+  push:
+    branches:
+      - feat/core-crypto-handlers
+
+permissions:
+  contents: read
+
+jobs:
+  generate-lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Resolve dependencies and generate Cargo.lock
+        run: cargo generate-lockfile
+      - name: Upload generated lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-crypto-cargo-lock
+          path: Cargo.lock
+          if-no-files-found: error
+          retention-days: 1
