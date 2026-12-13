@@ -24,7 +24,6 @@ use crate::core::crypto::suites::{
 };
 use crate::core::crypto::transcripts::mjkb_v4::{
     build_mjkb_v4_chunk_aad, build_mjkb_v4_manifest_aad, derive_mjkb_v4_stream_nonce,
-    MJKB_V4_MAX_RECORD_COUNTER,
 };
 use crate::core::crypto::zeroize::{Zeroize, Zeroizing};
 use crate::core::error::{MajikFileError, MajikFileErrorCode, Result};
@@ -36,7 +35,7 @@ use crate::protocol::v4::manifest::MjkbV4Manifest;
 use crate::protocol::v4::record_framing::{
     encode_mjkb_v4_record, parse_mjkb_v4_record_header, MjkbV4RecordSequenceSummary,
     MjkbV4RecordSequenceValidator, MjkbV4RecordType, MJKB_V4_GCM_TAG_BYTES,
-    MJKB_V4_RECORD_HEADER_BYTES,
+    MJKB_V4_MAX_RECORD_COUNTER, MJKB_V4_RECORD_HEADER_BYTES,
 };
 use crate::protocol::v4::zstd_frame_tracker::MjkbV4ZstdFrameTracker;
 
