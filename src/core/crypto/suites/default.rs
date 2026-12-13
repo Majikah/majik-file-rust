@@ -9,9 +9,7 @@ use crate::core::crypto::encryption::{AES_256_GCM_ID, ENCRYPTION_HANDLER_REGISTR
 use crate::core::crypto::hash::HashAlgorithmId;
 use crate::core::crypto::kdf::{HKDF_SHA256_ID, KEY_DERIVATION_HANDLER_REGISTRY};
 use crate::core::crypto::kem::KEM_HANDLER_REGISTRY;
-use crate::core::crypto::suites::registry::{
-    CryptoSuiteRegistry, CryptoSuiteRegistryDependencies,
-};
+use crate::core::crypto::suites::registry::{CryptoSuiteRegistry, CryptoSuiteRegistryDependencies};
 use crate::core::crypto::suites::types::CryptoSuiteV4;
 
 /// Provisional stream profile identifier for the initial chunked V4 suite.

@@ -61,9 +61,8 @@ impl EncryptionHandlerRegistry {
     }
 }
 
-pub static ENCRYPTION_HANDLER_REGISTRY: LazyLock<EncryptionHandlerRegistry> =
-    LazyLock::new(|| {
-        let handler: Arc<dyn EncryptionHandler> = Arc::new(AES_256_GCM_HANDLER);
-        EncryptionHandlerRegistry::new(vec![handler])
-            .expect("the built-in AES-256-GCM handler must have valid metadata")
-    });
+pub static ENCRYPTION_HANDLER_REGISTRY: LazyLock<EncryptionHandlerRegistry> = LazyLock::new(|| {
+    let handler: Arc<dyn EncryptionHandler> = Arc::new(AES_256_GCM_HANDLER);
+    EncryptionHandlerRegistry::new(vec![handler])
+        .expect("the built-in AES-256-GCM handler must have valid metadata")
+});

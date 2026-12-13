@@ -62,8 +62,12 @@ impl KEMHandlerRegistry {
             let sizes = handler.sizes();
             sizes.public_key.validate(&format!("{id}.publicKey"))?;
             sizes.secret_key.validate(&format!("{id}.secretKey"))?;
-            sizes.encapsulation.validate(&format!("{id}.encapsulation"))?;
-            sizes.shared_secret.validate(&format!("{id}.sharedSecret"))?;
+            sizes
+                .encapsulation
+                .validate(&format!("{id}.encapsulation"))?;
+            sizes
+                .shared_secret
+                .validate(&format!("{id}.sharedSecret"))?;
 
             entries.push((id, handler));
         }
@@ -94,11 +98,8 @@ impl KEMHandlerRegistry {
 
 pub static KEM_HANDLER_REGISTRY: LazyLock<KEMHandlerRegistry> = LazyLock::new(|| {
     let handler: Arc<dyn KEMHandler> = Arc::new(ML_KEM_768_HANDLER);
-    KEMHandlerRegistry::new(
-        vec![handler],
-        KEMHandlerRegistryOptions::default(),
-    )
-    .expect("the built-in ML-KEM-768 handler must match the Majik Key registry")
+    KEMHandlerRegistry::new(vec![handler], KEMHandlerRegistryOptions::default())
+        .expect("the built-in ML-KEM-768 handler must match the Majik Key registry")
 });
 
 #[cfg(test)]
@@ -109,7 +110,10 @@ mod tests {
     fn built_in_ml_kem_handler_is_authorized_by_majik_key_registry() {
         assert!(KEM_HANDLER_REGISTRY.has(KeyId::MlKem768));
         assert_eq!(
-            KEM_HANDLER_REGISTRY.require(KeyId::MlKem768).unwrap().name(),
+            KEM_HANDLER_REGISTRY
+                .require(KeyId::MlKem768)
+                .unwrap()
+                .name(),
             "ML-KEM-768"
         );
     }

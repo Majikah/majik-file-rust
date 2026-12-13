@@ -34,9 +34,5 @@ pub trait KEMHandler: Send + Sync {
 
     fn encapsulate(&self, public_key: &[u8]) -> Result<KEMEncapsulation>;
 
-    fn decapsulate(
-        &self,
-        encapsulation: &[u8],
-        secret_key: &[u8],
-    ) -> Result<Zeroizing<Vec<u8>>>;
+    fn decapsulate(&self, encapsulation: &[u8], secret_key: &[u8]) -> Result<Zeroizing<Vec<u8>>>;
 }

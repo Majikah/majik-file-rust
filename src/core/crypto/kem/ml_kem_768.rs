@@ -55,9 +55,7 @@ impl KEMHandler for MlKem768Handler {
 
         let (shared_secret, encapsulation) =
             majik_key::ml_kem_encapsulate(public_key).map_err(|error| {
-                MajikFileError::invalid_input(format!(
-                    "ML-KEM-768 encapsulation failed: {error}"
-                ))
+                MajikFileError::invalid_input(format!("ML-KEM-768 encapsulation failed: {error}"))
             })?;
 
         if encapsulation.len() != ML_KEM_768_ENCAPSULATION_BYTES {
@@ -70,11 +68,7 @@ impl KEMHandler for MlKem768Handler {
         })
     }
 
-    fn decapsulate(
-        &self,
-        encapsulation: &[u8],
-        secret_key: &[u8],
-    ) -> Result<Zeroizing<Vec<u8>>> {
+    fn decapsulate(&self, encapsulation: &[u8], secret_key: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
         if encapsulation.len() != ML_KEM_768_ENCAPSULATION_BYTES {
             return Err(MajikFileError::invalid_input(format!(
                 "ML-KEM-768 encapsulation must be {ML_KEM_768_ENCAPSULATION_BYTES} bytes (got {})",
@@ -90,8 +84,8 @@ impl KEMHandler for MlKem768Handler {
 
         // FIPS 203 implicit rejection is preserved: a ciphertext with a valid
         // encoding may yield a different secret, which the selected AEAD rejects.
-        let shared_secret = majik_key::ml_kem_decapsulate(encapsulation, secret_key)
-            .map_err(|error| {
+        let shared_secret =
+            majik_key::ml_kem_decapsulate(encapsulation, secret_key).map_err(|error| {
                 MajikFileError::decryption_failed(
                     format!("ML-KEM-768 decapsulation failed: {error}"),
                     None,

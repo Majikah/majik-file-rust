@@ -34,7 +34,8 @@ impl CompressionCodecRegistry {
     }
 
     pub fn require(&self, id: &str) -> Result<&Arc<dyn CompressionCodec>> {
-        self.get(id).ok_or_else(|| MajikFileError::unsupported_compression_alg(id))
+        self.get(id)
+            .ok_or_else(|| MajikFileError::unsupported_compression_alg(id))
     }
 
     pub fn has(&self, id: &str) -> bool {
@@ -46,12 +47,11 @@ impl CompressionCodecRegistry {
     }
 }
 
-pub static COMPRESSION_CODEC_REGISTRY: LazyLock<CompressionCodecRegistry> =
-    LazyLock::new(|| {
-        let codec: Arc<dyn CompressionCodec> = Arc::new(ZSTD_CODEC);
-        CompressionCodecRegistry::new(vec![codec])
-            .expect("the built-in Zstandard codec must have a valid algorithm identifier")
-    });
+pub static COMPRESSION_CODEC_REGISTRY: LazyLock<CompressionCodecRegistry> = LazyLock::new(|| {
+    let codec: Arc<dyn CompressionCodec> = Arc::new(ZSTD_CODEC);
+    CompressionCodecRegistry::new(vec![codec])
+        .expect("the built-in Zstandard codec must have a valid algorithm identifier")
+});
 
 #[cfg(test)]
 mod tests {

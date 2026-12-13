@@ -17,13 +17,13 @@ impl ByteLengthConstraint {
 
     pub fn validate(self, field: &str) -> crate::core::error::Result<()> {
         match self {
-            Self::Exact(0) => Err(crate::core::error::MajikFileError::invalid_input(
-                format!("{field} must be a positive byte length"),
-            )),
+            Self::Exact(0) => Err(crate::core::error::MajikFileError::invalid_input(format!(
+                "{field} must be a positive byte length"
+            ))),
             Self::Range { min, max } if min == 0 || max < min => {
-                Err(crate::core::error::MajikFileError::invalid_input(
-                    format!("{field} must declare a valid positive byte-length range"),
-                ))
+                Err(crate::core::error::MajikFileError::invalid_input(format!(
+                    "{field} must declare a valid positive byte-length range"
+                )))
             }
             _ => Ok(()),
         }

@@ -6,9 +6,7 @@ use aes_gcm::{Aes256Gcm, Nonce};
 use crate::core::crypto::handler_types::ByteLengthConstraint;
 use crate::core::error::{MajikFileError, Result};
 
-use super::handler::{
-    DecryptionInput, EncryptionHandler, EncryptionHandlerSizes, EncryptionInput,
-};
+use super::handler::{DecryptionInput, EncryptionHandler, EncryptionHandlerSizes, EncryptionInput};
 
 pub const AES_256_GCM_ID: &str = "aead:aes-256-gcm";
 pub const AES_256_GCM_KEY_BYTES: usize = 32;

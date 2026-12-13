@@ -21,10 +21,11 @@ pub mod zeroize;
 pub use compression::{CompressionCodecRegistry, COMPRESSION_CODEC_REGISTRY};
 pub use crypto_provider::*;
 pub use encryption::{
-    EncryptionHandler, EncryptionHandlerRegistry, AES_256_GCM_HANDLER,
-    ENCRYPTION_HANDLER_REGISTRY,
+    EncryptionHandler, EncryptionHandlerRegistry, AES_256_GCM_HANDLER, ENCRYPTION_HANDLER_REGISTRY,
 };
 pub use hash::{HashAlgorithmId, HashHandlerRegistry, MajikHash, HASH_HANDLER_REGISTRY};
-pub use kdf::{KeyDerivationHandler, KeyDerivationHandlerRegistry, KEY_DERIVATION_HANDLER_REGISTRY};
+pub use kdf::{
+    KeyDerivationHandler, KeyDerivationHandlerRegistry, KEY_DERIVATION_HANDLER_REGISTRY,
+};
 pub use kem::{KEMHandler, KEMHandlerRegistry, KEM_HANDLER_REGISTRY};
 pub use suites::{CryptoSuiteRegistry, CryptoSuiteV4, CRYPTO_SUITE_REGISTRY};

@@ -7,9 +7,7 @@ use majik_file::core::crypto::encryption::{
 };
 use majik_file::core::crypto::hash::{HashAlgorithmId, MajikHash};
 use majik_file::core::crypto::kem::KEM_HANDLER_REGISTRY;
-use majik_file::core::crypto::suites::{
-    CRYPTO_SUITE_REGISTRY, DEFAULT_MJKB_V4_SUITE,
-};
+use majik_file::core::crypto::suites::{CRYPTO_SUITE_REGISTRY, DEFAULT_MJKB_V4_SUITE};
 use majik_key::{generate_ml_kem_keypair, KeyId};
 
 #[test]

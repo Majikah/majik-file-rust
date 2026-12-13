@@ -32,8 +32,7 @@ pub fn generate_random_bytes(len: usize) -> Result<Vec<u8>> {
         ));
     }
     let mut bytes = vec![0_u8; len];
-    fill(&mut bytes)
-        .map_err(|error| MajikFileError::encryption_failed(Some(Box::new(error))))?;
+    fill(&mut bytes).map_err(|error| MajikFileError::encryption_failed(Some(Box::new(error))))?;
     Ok(bytes)
 }
 
@@ -43,11 +42,7 @@ pub fn aes_gcm_encrypt(key: &[u8], iv: &[u8], plaintext: &[u8]) -> Result<Vec<u8
 }
 
 /// Decrypt AES-256-GCM. Returns None when authentication fails.
-pub fn aes_gcm_decrypt(
-    key: &[u8],
-    iv: &[u8],
-    ciphertext: &[u8],
-) -> Result<Option<Vec<u8>>> {
+pub fn aes_gcm_decrypt(key: &[u8], iv: &[u8], ciphertext: &[u8]) -> Result<Option<Vec<u8>>> {
     aes_gcm_decrypt_with_aad(key, iv, ciphertext, &[])
 }
 
