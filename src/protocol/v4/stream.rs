@@ -507,14 +507,12 @@ where
         data_chunk_count,
         manifest_ciphertext_length,
     )?;
-    let manifest_ciphertext = crypto
-        .encryption
-        .encrypt(EncryptionInput {
-            key: content_key,
-            nonce: &manifest_nonce,
-            plaintext: manifest_plaintext.as_slice(),
-            associated_data: &manifest_aad,
-        })?;
+    let manifest_ciphertext = crypto.encryption.encrypt(EncryptionInput {
+        key: content_key,
+        nonce: &manifest_nonce,
+        plaintext: manifest_plaintext.as_slice(),
+        associated_data: &manifest_aad,
+    })?;
     if manifest_ciphertext.len() != manifest_ciphertext_length as usize {
         return Err(MajikFileError::encryption_failed(None));
     }
