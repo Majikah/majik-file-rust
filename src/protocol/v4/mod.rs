@@ -36,6 +36,12 @@ pub use record_framing::{
     MJKB_V4_MAX_MANIFEST_CIPHERTEXT_BYTES, MJKB_V4_MAX_RECORD_COUNTER, MJKB_V4_RECORD_HEADER_BYTES,
 };
 
+pub use stream::{
+    decrypt_mjkb_v4_container_stream, encrypt_mjkb_v4_container_stream, MjkbV4DecryptOptions,
+    MjkbV4DecryptionResult, MjkbV4StagingSink, MjkbV4StreamOptions, MjkbV4StreamResult,
+};
+pub use zstd_frame_tracker::MjkbV4ZstdFrameTracker;
+
 pub use recipient_key_handler::{
     MjkbV4DecryptIdentity, MjkbV4PreparedPerRecipientKeys, MjkbV4PreparedSharedKeys,
     MjkbV4RandomBytes, MjkbV4RecipientIdentity, MjkbV4RecipientKeyEnvelope,

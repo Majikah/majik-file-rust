@@ -53,3 +53,32 @@ authentication failures return one generic decryption error.
 This phase does not encode the metadata header, encrypt stream records, decrypt
 the final manifest, or activate V4 through the public MajikFile facade. V1–V3
 behavior and the V3 creation default remain unchanged.
+
+## MJKB V4 authenticated streaming
+
+The authenticated stream phase is implemented in `protocol/v4/stream.rs`.
+Encryption reads from a `Read` source and writes framed output to a `Write`
+destination. Transformed input is buffered only to the fixed 1 MiB record size;
+each record receives an independent AES-256-GCM authentication tag, a nonce
+derived from the stream nonce base and consecutive record counter, and
+transcript-bound AAD containing the metadata digest, counter, and ciphertext
+length.
+
+When compression is enabled, a single streaming Zstandard frame is emitted
+with its content checksum enabled. The incremental frame tracker rejects
+skippable or concatenated frames, dictionary IDs, reserved header/block values,
+oversized blocks, windows above the configured cap, and trailing bytes.
+Decryption uses the Zstandard streaming decoder with checksum verification,
+a configurable window ceiling, and the protocol block-size ceiling.
+
+The final manifest is mandatory and encrypted with its own reserved counter
+and AAD. Decryption validates the record sequence, exact EOF, manifest schema,
+chunk count, original and transformed sizes, and the SHA-256 digest. Plaintext
+is sent only to the caller's `MjkbV4StagingSink`; that sink is committed after
+all checks succeed and aborted on any failure. Implementations must keep staged
+bytes unpublished until `commit` atomically publishes them.
+
+These are low-level stream primitives. They do not yet compose recipient
+wrapping with metadata creation/parsing in a high-level V4 container API and
+do not activate V4 through the public MajikFile facade. V1–V3 behavior and the
+V3 creation default remain unchanged.
