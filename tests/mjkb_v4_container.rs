@@ -1,7 +1,6 @@
 //! Integration tests for complete MJKB V4 container orchestration.
 
 use majik_file::core::cbor::mjkb_v4_payload::{MjkbV4FileMetadata, MJKB_V4_FORMAT_VERSION};
-use majik_file::core::crypto::zeroize::Zeroizing;
 use majik_file::core::error::MajikFileError;
 use majik_file::core::types::{MajikFileEncryptionIdentity, MajikFileIdentity};
 use majik_file::protocol::v4::{
@@ -18,7 +17,7 @@ fn make_identity(label: &str) -> MajikFileIdentity {
         public_key: format!("did:majik:{label}"),
         fingerprint: format!("account:{label}"),
         ml_kem_public_key: keypair.public_key,
-        ml_kem_secret_key: Zeroizing::new(keypair.secret_key),
+        ml_kem_secret_key: keypair.secret_key,
     }
 }
 
