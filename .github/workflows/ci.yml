@@ -44,3 +44,62 @@ jobs:
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --workspace --all-features --locked
       - run: cargo doc --workspace --no-deps
+
+  typescript-cli-interop:
+    name: TypeScript CLI and Rust V4 interoperability
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout TypeScript SDK
+        uses: actions/checkout@v4
+        with:
+          repository: Majikah/majik-file
+          ref: main
+          path: ts-sdk
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ts-sdk/package-lock.json
+
+      - name: Install TypeScript SDK dependencies
+        working-directory: ts-sdk
+        run: npm ci
+
+      - name: Build the TypeScript SDK and mjkb CLI
+        working-directory: ts-sdk
+        run: npm run build
+
+      - name: Verify the public mjkb CLI executable
+        working-directory: ts-sdk
+        run: node dist/cli/index.js --version
+
+      - name: Generate temporary Majik Key interoperability account
+        env:
+          MAJIK_FILE_INTEROP_GENERATION_PASSPHRASE: "CI-only-interoperability-passphrase-2026-12-13"
+        run: |
+          mkdir -p "$RUNNER_TEMP/majik-file-v4-interop"
+          cp tests/scripts/generate_ts_cli_identity.mjs ts-sdk/.generate-mjkb-interop-identity.mjs
+          (
+            cd ts-sdk
+            node .generate-mjkb-interop-identity.mjs \
+              "$RUNNER_TEMP/majik-file-v4-interop/owner.mjkkey" \
+              "$RUNNER_TEMP/majik-file-v4-interop/identity.json"
+          )
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Cross-decrypt TypeScript and Rust MJKB V4 containers
+        env:
+          MAJIK_FILE_TS_CLI: ${{ github.workspace }}/ts-sdk/dist/cli/index.js
+          MAJIK_FILE_TS_KEY: ${{ runner.temp }}/majik-file-v4-interop/owner.mjkkey
+          MAJIK_FILE_INTEROP_IDENTITY: ${{ runner.temp }}/majik-file-v4-interop/identity.json
+          MAJIK_FILE_INTEROP_WORKDIR: ${{ runner.temp }}/majik-file-v4-interop/outputs
+          MAJIK_FILE_PASSPHRASE: "CI-only-interoperability-passphrase-2026-12-13"
+        run: cargo test --locked --test mjkb_v4_typescript_cli_compat -- --ignored --nocapture
