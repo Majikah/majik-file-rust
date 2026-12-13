@@ -1,17 +1,14 @@
 //! Integration tests for complete MJKB V4 container orchestration.
 
-use majik_file::core::cbor::mjkb_v4_payload::{
-    MjkbV4FileMetadata, MJKB_V4_FORMAT_VERSION,
-};
+use majik_file::core::cbor::mjkb_v4_payload::{MjkbV4FileMetadata, MJKB_V4_FORMAT_VERSION};
 use majik_file::core::crypto::zeroize::Zeroizing;
 use majik_file::core::error::MajikFileError;
 use majik_file::core::types::{MajikFileEncryptionIdentity, MajikFileIdentity};
 use majik_file::protocol::v4::{
     decrypt_mjkb_v4_per_recipient_container, decrypt_mjkb_v4_shared_container,
     encrypt_mjkb_v4_per_recipient_container, encrypt_mjkb_v4_shared_container,
-    MjkbV4ContainerEncryptOptions, MjkbV4DecryptIdentity,
-    MjkbV4PerRecipientContainerEncryptInput, MjkbV4SharedContainerEncryptInput,
-    MjkbV4StagingSink, MjkbV4DecryptOptions,
+    MjkbV4ContainerEncryptOptions, MjkbV4DecryptIdentity, MjkbV4DecryptOptions,
+    MjkbV4PerRecipientContainerEncryptInput, MjkbV4SharedContainerEncryptInput, MjkbV4StagingSink,
 };
 use majik_key::generate_ml_kem_keypair;
 
@@ -94,7 +91,10 @@ fn shared_roundtrip(plaintext: &[u8], compression_applied: bool) {
     assert!(staging.committed);
     assert!(!staging.aborted);
     assert_eq!(staging.bytes, plaintext);
-    assert_eq!(decrypted.metadata.payload.file.original_size, plaintext.len() as u64);
+    assert_eq!(
+        decrypted.metadata.payload.file.original_size,
+        plaintext.len() as u64
+    );
     assert_eq!(encrypted.stream.content_digest, decrypted.content_digest);
 }
 
