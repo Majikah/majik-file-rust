@@ -119,8 +119,7 @@ pub fn parse_mjkb_v4_metadata(
     let payload = MjkbV4Payload::decode(payload_bytes)?;
     let header_copy = header_bytes.to_vec();
     let payload_copy = payload_bytes.to_vec();
-    let metadata_digest =
-        compute_mjkb_v4_metadata_digest(&header_copy, &payload_copy)?;
+    let metadata_digest = compute_mjkb_v4_metadata_digest(&header_copy, &payload_copy)?;
     let mut bytes = Vec::with_capacity(header_copy.len() + payload_copy.len());
     bytes.extend_from_slice(&header_copy);
     bytes.extend_from_slice(&payload_copy);
