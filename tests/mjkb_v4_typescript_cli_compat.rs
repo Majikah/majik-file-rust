@@ -7,8 +7,8 @@
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::ffi::OsString;
 use std::process::{Command, Output};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
@@ -58,28 +58,21 @@ fn load_identity(path: &Path) -> MajikFileIdentity {
     }
 }
 
-fn invoke_ts_cli(cli: &Path, passphrase: &str, args: &[&Path]) -> Output {
-    let mut command = Command::new("node");
-    command.arg(cli);
-    for argument in args {
-        command.arg(argument);
-    }
-    let output = command
+fn invoke_ts_cli(cli: &Path, passphrase: &str, args: &[String]) -> Output {
+    let output = Command::new("node")
+        .arg(cli)
+        .args(args)
         .env(TEST_PASSPHRASE_ENV, passphrase)
         .output()
         .expect("launch the TypeScript mjkb CLI");
     assert!(
         output.status.success(),
-        "TypeScript CLI failed (status: {:?})\nstdout:\n{}\nstderr:\n{}",
+        "TypeScript CLI failed (status: {:?})\\nstdout:\\n{}\\nstderr:\\n{}",
         output.status.code(),
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr),
     );
     output
-}
-
-fn cli_args(paths: &[String]) -> Vec<&Path> {
-    paths.iter().map(Path::new).collect()
 }
 
 #[derive(Default)]
@@ -107,32 +100,6 @@ impl MjkbV4StagingSink for MemoryStagingSink {
     }
 }
 
-struct TempDirectory(PathBuf);
-
-impl TempDirectory {
-    fn new() -> Self {
-        let unique = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("system clock after UNIX epoch")
-            .as_nanos();
-        let path = std::env::temp_dir().join(format!(
-            "majik-file-v4-cli-interop-{}-{unique}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&path).expect("create interoperability temp directory");
-        Self(path)
-    }
-
-    fn path(&self, name: &str) -> PathBuf {
-        self.0.join(name)
-    }
-}
-
-impl Drop for TempDirectory {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
 
 fn read_all(path: &Path) -> Vec<u8> {
     let mut file = File::open(path).expect("open output file");
@@ -174,11 +141,7 @@ fn run_cross_language_case(
     if compression_applied {
         encrypt_arguments.push("--compress".to_string());
     }
-    let output = invoke_ts_cli(
-        cli,
-        passphrase,
-        &cli_args(&encrypt_arguments.iter().map(String::as_str).map(str::to_owned).collect::<Vec<_>>()),
-    );
+    let _output = invoke_ts_cli(cli, passphrase, &encrypt_arguments);
     assert!(ts_container_path.exists(), "TypeScript CLI must produce a container");
 
     let rust_identity = MjkbV4DecryptIdentity::from(identity);
@@ -265,7 +228,8 @@ fn typescript_cli_and_rust_decrypt_each_others_v4_containers() {
     for (index, byte) in plaintext.iter_mut().enumerate() {
         *byte = ((index.wrapping_mul(37) + (index >> 5)) & 0xff) as u8;
     }
-    plaintext[..32].copy_from_slice(b"MJKB V4 TypeScript Rust CLI interop");
+    let marker = b"MJKB V4 TypeScript Rust CLI interop";
+    plaintext[..marker.len()].copy_from_slice(marker);
 
     run_cross_language_case(
         &cli,
