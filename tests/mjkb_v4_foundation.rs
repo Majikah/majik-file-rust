@@ -1,10 +1,9 @@
 use majik_file::{
     decode_deterministic_cbor, encode_mjkb_v4_header, encode_mjkb_v4_record_header,
-    parse_mjkb_v4_header, parse_mjkb_v4_record_header, CborLimits, CborValue,
-    MjkbV4CekWrapper, MjkbV4DistributionMode, MjkbV4FileMetadata, MjkbV4Payload,
-    MjkbV4Recipient, MjkbV4RecordHeader, MjkbV4RecordSequenceValidator,
-    MjkbV4RecordType, MjkbV4StreamParameters, MJKB_V4_CHUNK_SIZE_BYTES,
-    MJKB_V4_KEM_ID, MJKB_V4_SUITE_ID, MJKB_V4_WRAPPING_AEAD_ID,
+    parse_mjkb_v4_header, parse_mjkb_v4_record_header, CborLimits, CborValue, MjkbV4CekWrapper,
+    MjkbV4DistributionMode, MjkbV4FileMetadata, MjkbV4Payload, MjkbV4Recipient, MjkbV4RecordHeader,
+    MjkbV4RecordSequenceValidator, MjkbV4RecordType, MjkbV4StreamParameters,
+    MJKB_V4_CHUNK_SIZE_BYTES, MJKB_V4_KEM_ID, MJKB_V4_SUITE_ID, MJKB_V4_WRAPPING_AEAD_ID,
 };
 
 #[test]
@@ -61,33 +60,38 @@ fn v4_payload_round_trips_deterministic_cbor() {
 #[test]
 fn v4_cbor_rejects_noncanonical_and_trailing_data() {
     assert!(decode_deterministic_cbor(&[0x18, 0x01], CborLimits::default()).is_err());
-    assert!(decode_deterministic_cbor(
-        &[0xa2, 0x01, 0x02, 0x00, 0x01],
-        CborLimits::default()
-    ).is_err());
+    assert!(
+        decode_deterministic_cbor(&[0xa2, 0x01, 0x02, 0x00, 0x01], CborLimits::default()).is_err()
+    );
     assert!(decode_deterministic_cbor(
         &[0xa2, 0x00, 0x01, 0x01, 0x02, 0x00],
         CborLimits::default()
-    ).is_err());
+    )
+    .is_err());
     let encoded = majik_file::encode_deterministic_cbor(
         &CborValue::Map(vec![(0, CborValue::UInt(1)), (1, CborValue::UInt(2))]),
-        CborLimits::default()
-    ).unwrap();
+        CborLimits::default(),
+    )
+    .unwrap();
     assert_eq!(encoded, [0xa2, 0x00, 0x01, 0x01, 0x02]);
 }
 
 #[test]
 fn v4_sequence_requires_manifest_after_complete_data_chunks() {
     let mut sequence = MjkbV4RecordSequenceValidator::default();
-    sequence.accept(&MjkbV4RecordHeader {
-        record_type: MjkbV4RecordType::Data,
-        counter: 0,
-        ciphertext_length: MJKB_V4_CHUNK_SIZE_BYTES + 16,
-    }).unwrap();
-    sequence.accept(&MjkbV4RecordHeader {
-        record_type: MjkbV4RecordType::Manifest,
-        counter: 1,
-        ciphertext_length: 17,
-    }).unwrap();
+    sequence
+        .accept(&MjkbV4RecordHeader {
+            record_type: MjkbV4RecordType::Data,
+            counter: 0,
+            ciphertext_length: MJKB_V4_CHUNK_SIZE_BYTES + 16,
+        })
+        .unwrap();
+    sequence
+        .accept(&MjkbV4RecordHeader {
+            record_type: MjkbV4RecordType::Manifest,
+            counter: 1,
+            ciphertext_length: 17,
+        })
+        .unwrap();
     assert_eq!(sequence.finish().unwrap().data_chunk_count, 1);
 }

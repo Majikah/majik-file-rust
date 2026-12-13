@@ -1,7 +1,7 @@
 //! Encrypted MJKB V4 final-manifest plaintext codec.
 
-use crate::core::error::{MajikFileError, Result};
 use super::cbor::{decode_deterministic_cbor, encode_deterministic_cbor, CborLimits, CborValue};
+use crate::core::error::{MajikFileError, Result};
 
 pub const MJKB_V4_MANIFEST_SCHEMA: u64 = 1;
 pub const MJKB_V4_MAX_MANIFEST_PLAINTEXT_BYTES: usize = 4_096;
@@ -23,11 +23,14 @@ impl MjkbV4Manifest {
             (3, CborValue::UInt(self.transformed_stream_size)),
             (4, CborValue::Bytes(self.plaintext_digest.to_vec())),
         ]);
-        let bytes = encode_deterministic_cbor(&value, CborLimits {
-            max_bytes: MJKB_V4_MAX_MANIFEST_PLAINTEXT_BYTES,
-            max_depth: 2,
-            max_items: 16,
-        })?;
+        let bytes = encode_deterministic_cbor(
+            &value,
+            CborLimits {
+                max_bytes: MJKB_V4_MAX_MANIFEST_PLAINTEXT_BYTES,
+                max_depth: 2,
+                max_items: 16,
+            },
+        )?;
         if bytes.len() > MJKB_V4_MAX_MANIFEST_PLAINTEXT_BYTES {
             return Err(MajikFileError::invalid_input(
                 "MJKB V4 manifest exceeds 4096 bytes",
@@ -42,16 +45,28 @@ impl MjkbV4Manifest {
                 "MJKB V4 manifest exceeds 4096 bytes",
             ));
         }
-        let value = decode_deterministic_cbor(bytes, CborLimits {
-            max_bytes: MJKB_V4_MAX_MANIFEST_PLAINTEXT_BYTES,
-            max_depth: 2,
-            max_items: 16,
-        })?;
+        let value = decode_deterministic_cbor(
+            bytes,
+            CborLimits {
+                max_bytes: MJKB_V4_MAX_MANIFEST_PLAINTEXT_BYTES,
+                max_depth: 2,
+                max_items: 16,
+            },
+        )?;
         let entries = match value {
             CborValue::Map(entries) => entries,
-            _ => return Err(MajikFileError::format_error("MJKB V4 manifest must be a map")),
+            _ => {
+                return Err(MajikFileError::format_error(
+                    "MJKB V4 manifest must be a map",
+                ))
+            }
         };
-        if entries.len() != 5 || entries.iter().enumerate().any(|(index, (key, _))| *key != index as u64) {
+        if entries.len() != 5
+            || entries
+                .iter()
+                .enumerate()
+                .any(|(index, (key, _))| *key != index as u64)
+        {
             return Err(MajikFileError::format_error(
                 "MJKB V4 manifest must contain exactly keys 0 through 4",
             ));

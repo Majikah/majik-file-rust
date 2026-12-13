@@ -1,7 +1,7 @@
 //! MJKB V4 record framing and structural sequence validation.
 
-use crate::core::error::{MajikFileError, Result};
 use super::payload::MJKB_V4_CHUNK_SIZE_BYTES;
+use crate::core::error::{MajikFileError, Result};
 
 pub const MJKB_V4_RECORD_HEADER_BYTES: usize = 13;
 pub const MJKB_V4_GCM_TAG_BYTES: usize = 16;
@@ -56,11 +56,15 @@ fn validate_record(
                     "data record cannot use the reserved final-manifest counter",
                 ));
             }
-            (MJKB_V4_GCM_TAG_BYTES as u32 + 1, MJKB_V4_MAX_DATA_CIPHERTEXT_BYTES)
+            (
+                MJKB_V4_GCM_TAG_BYTES as u32 + 1,
+                MJKB_V4_MAX_DATA_CIPHERTEXT_BYTES,
+            )
         }
-        MjkbV4RecordType::Manifest => {
-            (MJKB_V4_GCM_TAG_BYTES as u32 + 1, MJKB_V4_MAX_MANIFEST_CIPHERTEXT_BYTES)
-        }
+        MjkbV4RecordType::Manifest => (
+            MJKB_V4_GCM_TAG_BYTES as u32 + 1,
+            MJKB_V4_MAX_MANIFEST_CIPHERTEXT_BYTES,
+        ),
     };
     if ciphertext_length < minimum || ciphertext_length > maximum {
         return Err(format_error(format!(
@@ -157,7 +161,8 @@ impl MjkbV4RecordSequenceValidator {
         }
         validate_record(header.record_type, header.counter, header.ciphertext_length)?;
         if header.record_type == MjkbV4RecordType::Data {
-            if self.previous_data_plaintext_length
+            if self
+                .previous_data_plaintext_length
                 .is_some_and(|length| length != MJKB_V4_CHUNK_SIZE_BYTES)
             {
                 return Err(format_error(

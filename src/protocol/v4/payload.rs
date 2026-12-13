@@ -2,8 +2,8 @@
 
 use std::collections::HashSet;
 
-use crate::core::error::{MajikFileError, Result};
 use super::cbor::{decode_deterministic_cbor, encode_deterministic_cbor, CborLimits, CborValue};
+use crate::core::error::{MajikFileError, Result};
 
 pub const MJKB_V4_FORMAT_VERSION: u8 = 0x04;
 pub const MJKB_V4_PAYLOAD_SCHEMA: u64 = 1;
@@ -80,7 +80,7 @@ fn validate_text(value: &str, label: &str, max_bytes: usize, non_empty: bool) ->
     if non_empty && (value.is_empty() || value.trim().is_empty()) {
         return Err(invalid(format!("{label} must be a non-empty string")));
     }
-    if value.as_bytes().len() > max_bytes {
+    if value.len() > max_bytes {
         return Err(invalid(format!("{label} exceeds {max_bytes} UTF-8 bytes")));
     }
     Ok(())
@@ -139,7 +139,9 @@ impl MjkbV4Payload {
             if recipient.encapsulation.len() != 1088
                 || recipient.encapsulation.len() > MJKB_V4_MAX_KEM_ENCAPSULATION_BYTES
             {
-                return Err(invalid("ML-KEM-768 encapsulation has an unsupported length"));
+                return Err(invalid(
+                    "ML-KEM-768 encapsulation has an unsupported length",
+                ));
             }
             if !identity_fingerprints.insert(recipient.identity_fingerprint.as_str()) {
                 return Err(invalid("Duplicate recipient identity fingerprint"));
@@ -147,9 +149,9 @@ impl MjkbV4Payload {
             if !kem_fingerprints.insert(recipient.kem_key_fingerprint.as_slice()) {
                 return Err(invalid("Duplicate recipient KEM public-key fingerprint"));
             }
-            if previous_identity.is_some_and(|previous| {
-                previous >= recipient.identity_fingerprint.as_bytes()
-            }) {
+            if previous_identity
+                .is_some_and(|previous| previous >= recipient.identity_fingerprint.as_bytes())
+            {
                 return Err(invalid(
                     "Recipient entries must be sorted by identity fingerprint UTF-8 bytes",
                 ));
@@ -173,39 +175,69 @@ impl MjkbV4Payload {
     }
 
     fn to_cbor_value(&self) -> CborValue {
-        let recipients = self.recipients.iter().map(|recipient| {
-            CborValue::Map(vec![
-                (0, CborValue::Text(recipient.identity_fingerprint.clone())),
-                (1, CborValue::Text(recipient.identity_public_key.clone())),
-                (2, CborValue::Text(recipient.kem_key_id.clone())),
-                (3, CborValue::Bytes(recipient.kem_key_fingerprint.clone())),
-                (4, CborValue::Bytes(recipient.encapsulation.clone())),
-                (5, CborValue::Map(vec![
-                    (0, CborValue::Text(recipient.wrapping.algorithm.clone())),
-                    (1, CborValue::Bytes(recipient.wrapping.nonce.clone())),
-                    (2, CborValue::Bytes(recipient.wrapping.ciphertext.clone())),
-                ])),
-            ])
-        }).collect();
+        let recipients = self
+            .recipients
+            .iter()
+            .map(|recipient| {
+                CborValue::Map(vec![
+                    (0, CborValue::Text(recipient.identity_fingerprint.clone())),
+                    (1, CborValue::Text(recipient.identity_public_key.clone())),
+                    (2, CborValue::Text(recipient.kem_key_id.clone())),
+                    (3, CborValue::Bytes(recipient.kem_key_fingerprint.clone())),
+                    (4, CborValue::Bytes(recipient.encapsulation.clone())),
+                    (
+                        5,
+                        CborValue::Map(vec![
+                            (0, CborValue::Text(recipient.wrapping.algorithm.clone())),
+                            (1, CborValue::Bytes(recipient.wrapping.nonce.clone())),
+                            (2, CborValue::Bytes(recipient.wrapping.ciphertext.clone())),
+                        ]),
+                    ),
+                ])
+            })
+            .collect();
 
         CborValue::Map(vec![
             (0, CborValue::UInt(self.schema_version)),
             (1, CborValue::Bytes(self.container_id.clone())),
-            (2, CborValue::UInt(match self.mode {
-                MjkbV4DistributionMode::Shared => 0,
-                MjkbV4DistributionMode::PerRecipient => 1,
-            })),
+            (
+                2,
+                CborValue::UInt(match self.mode {
+                    MjkbV4DistributionMode::Shared => 0,
+                    MjkbV4DistributionMode::PerRecipient => 1,
+                }),
+            ),
             (3, CborValue::Text(self.suite_id.clone())),
-            (4, CborValue::Map(vec![
-                (0, self.file.name.clone().map(CborValue::Text).unwrap_or(CborValue::Null)),
-                (1, self.file.mime_type.clone().map(CborValue::Text).unwrap_or(CborValue::Null)),
-                (2, CborValue::UInt(self.file.original_size)),
-            ])),
+            (
+                4,
+                CborValue::Map(vec![
+                    (
+                        0,
+                        self.file
+                            .name
+                            .clone()
+                            .map(CborValue::Text)
+                            .unwrap_or(CborValue::Null),
+                    ),
+                    (
+                        1,
+                        self.file
+                            .mime_type
+                            .clone()
+                            .map(CborValue::Text)
+                            .unwrap_or(CborValue::Null),
+                    ),
+                    (2, CborValue::UInt(self.file.original_size)),
+                ]),
+            ),
             (5, CborValue::Array(recipients)),
-            (6, CborValue::Map(vec![
-                (0, CborValue::Bool(self.stream.compression_applied)),
-                (1, CborValue::UInt(self.stream.chunk_size as u64)),
-            ])),
+            (
+                6,
+                CborValue::Map(vec![
+                    (0, CborValue::Bool(self.stream.compression_applied)),
+                    (1, CborValue::UInt(self.stream.chunk_size as u64)),
+                ]),
+            ),
         ])
     }
 
@@ -231,12 +263,12 @@ impl MjkbV4Payload {
             },
         )?;
         let payload = Self::from_cbor_value(value)?;
-        payload.validate().map_err(|error| {
-            format_error(format!("Invalid MJKB V4 payload: {error}"))
-        })?;
-        let canonical = payload.encode().map_err(|error| {
-            format_error(format!("Invalid MJKB V4 payload: {error}"))
-        })?;
+        payload
+            .validate()
+            .map_err(|error| format_error(format!("Invalid MJKB V4 payload: {error}")))?;
+        let canonical = payload
+            .encode()
+            .map_err(|error| format_error(format!("Invalid MJKB V4 payload: {error}")))?;
         if canonical != bytes {
             return Err(format_error("V4 payload is not canonically encoded"));
         }
@@ -257,9 +289,14 @@ impl MjkbV4Payload {
         };
         let suite_id = expect_text(required(&top, 3, "V4 payload")?, "suiteId")?;
 
-        let file_map = expect_map(required(&top, 4, "V4 payload")?, &[0, 1, 2], "file metadata")?;
+        let file_map = expect_map(
+            required(&top, 4, "V4 payload")?,
+            &[0, 1, 2],
+            "file metadata",
+        )?;
         let name = expect_nullable_text(required(&file_map, 0, "file metadata")?, "file name")?;
-        let mime_type = expect_nullable_text(required(&file_map, 1, "file metadata")?, "MIME type")?;
+        let mime_type =
+            expect_nullable_text(required(&file_map, 1, "file metadata")?, "MIME type")?;
         let original_size = expect_uint(required(&file_map, 2, "file metadata")?, "originalSize")?;
 
         let recipient_values = match required(&top, 5, "V4 payload")? {
@@ -267,32 +304,54 @@ impl MjkbV4Payload {
             _ => return Err(format_error("recipients must be an array")),
         };
         if recipient_values.is_empty() || recipient_values.len() > MJKB_V4_MAX_RECIPIENTS {
-            return Err(format_error("recipients must contain between 1 and 33 entries"));
+            return Err(format_error(
+                "recipients must contain between 1 and 33 entries",
+            ));
         }
         let mut recipients = Vec::with_capacity(recipient_values.len());
         for (index, entry) in recipient_values.into_iter().enumerate() {
             let label = format!("recipient {index}");
             let map = expect_map(entry, &[0, 1, 2, 3, 4, 5], &label)?;
-            let identity_fingerprint = expect_text(required(&map, 0, &label)?, "identityFingerprint")?;
+            let identity_fingerprint =
+                expect_text(required(&map, 0, &label)?, "identityFingerprint")?;
             let identity_public_key = expect_text(required(&map, 1, &label)?, "identityPublicKey")?;
             let kem_key_id = expect_text(required(&map, 2, &label)?, "kemKeyId")?;
-            let kem_key_fingerprint = expect_bytes(required(&map, 3, &label)?, "kemKeyFingerprint")?;
+            let kem_key_fingerprint =
+                expect_bytes(required(&map, 3, &label)?, "kemKeyFingerprint")?;
             let encapsulation = expect_bytes(required(&map, 4, &label)?, "encapsulation")?;
-            let wrapping_map = expect_map(required(&map, 5, &label)?, &[0, 1, 2], "recipient wrapper")?;
-            let algorithm = expect_text(required(&wrapping_map, 0, "recipient wrapper")?, "wrapping algorithm")?;
-            let nonce = expect_bytes(required(&wrapping_map, 1, "recipient wrapper")?, "wrapper nonce")?;
-            let ciphertext = expect_bytes(required(&wrapping_map, 2, "recipient wrapper")?, "wrapped CEK")?;
+            let wrapping_map =
+                expect_map(required(&map, 5, &label)?, &[0, 1, 2], "recipient wrapper")?;
+            let algorithm = expect_text(
+                required(&wrapping_map, 0, "recipient wrapper")?,
+                "wrapping algorithm",
+            )?;
+            let nonce = expect_bytes(
+                required(&wrapping_map, 1, "recipient wrapper")?,
+                "wrapper nonce",
+            )?;
+            let ciphertext = expect_bytes(
+                required(&wrapping_map, 2, "recipient wrapper")?,
+                "wrapped CEK",
+            )?;
             recipients.push(MjkbV4Recipient {
                 identity_fingerprint,
                 identity_public_key,
                 kem_key_id,
                 kem_key_fingerprint,
                 encapsulation,
-                wrapping: MjkbV4CekWrapper { algorithm, nonce, ciphertext },
+                wrapping: MjkbV4CekWrapper {
+                    algorithm,
+                    nonce,
+                    ciphertext,
+                },
             });
         }
 
-        let stream_map = expect_map(required(&top, 6, "V4 payload")?, &[0, 1], "stream parameters")?;
+        let stream_map = expect_map(
+            required(&top, 6, "V4 payload")?,
+            &[0, 1],
+            "stream parameters",
+        )?;
         let compression_applied = match required(&stream_map, 0, "stream parameters")? {
             CborValue::Bool(value) => *value,
             _ => return Err(format_error("compressionApplied must be a boolean")),
@@ -300,16 +359,24 @@ impl MjkbV4Payload {
         let chunk_size = u32::try_from(expect_uint(
             required(&stream_map, 1, "stream parameters")?,
             "chunkSize",
-        )?).map_err(|_| format_error("chunkSize exceeds u32"))?;
+        )?)
+        .map_err(|_| format_error("chunkSize exceeds u32"))?;
 
         Ok(Self {
             schema_version,
             container_id,
             mode,
             suite_id,
-            file: MjkbV4FileMetadata { name, mime_type, original_size },
+            file: MjkbV4FileMetadata {
+                name,
+                mime_type,
+                original_size,
+            },
             recipients,
-            stream: MjkbV4StreamParameters { compression_applied, chunk_size },
+            stream: MjkbV4StreamParameters {
+                compression_applied,
+                chunk_size,
+            },
         })
     }
 }
@@ -327,14 +394,18 @@ fn expect_map(value: CborValue, keys: &[u64], label: &str) -> Result<Vec<(u64, C
     }
     for (index, key) in keys.iter().enumerate() {
         if entries[index].0 != *key {
-            return Err(format_error(format!("{label} is missing or reorders map key {key}")));
+            return Err(format_error(format!(
+                "{label} is missing or reorders map key {key}"
+            )));
         }
     }
     Ok(entries)
 }
 
 fn required<'a>(map: &'a [(u64, CborValue)], key: u64, label: &str) -> Result<&'a CborValue> {
-    map.iter().find(|(candidate, _)| *candidate == key).map(|(_, value)| value)
+    map.iter()
+        .find(|(candidate, _)| *candidate == key)
+        .map(|(_, value)| value)
         .ok_or_else(|| format_error(format!("{label} is missing key {key}")))
 }
 
@@ -356,7 +427,9 @@ fn expect_nullable_text(value: &CborValue, label: &str) -> Result<Option<String>
     match value {
         CborValue::Null => Ok(None),
         CborValue::Text(text) => Ok(Some(text.clone())),
-        _ => Err(format_error(format!("{label} must be a text string or null"))),
+        _ => Err(format_error(format!(
+            "{label} must be a text string or null"
+        ))),
     }
 }
 

@@ -1,14 +1,14 @@
 //! Exact MJKB V4 cryptographic transcript construction.
 //! These helpers construct protocol bytes and derive transcript keys.
 
-use sha2::{Digest, Sha256};
-use crate::core::error::{MajikFileError, Result};
+use super::header::{MJKB_V4_FORMAT_VERSION, MJKB_V4_HEADER_BYTES, MJKB_V4_MAGIC};
 use super::payload::{MJKB_V4_KEM_ID, MJKB_V4_SUITE_ID, MJKB_V4_WRAPPING_AEAD_ID};
 use super::record::{
     MJKB_V4_GCM_TAG_BYTES, MJKB_V4_MAX_DATA_CIPHERTEXT_BYTES,
     MJKB_V4_MAX_MANIFEST_CIPHERTEXT_BYTES, MJKB_V4_MAX_RECORD_COUNTER,
 };
-use super::header::{MJKB_V4_FORMAT_VERSION, MJKB_V4_HEADER_BYTES, MJKB_V4_MAGIC};
+use crate::core::error::{MajikFileError, Result};
+use sha2::{Digest, Sha256};
 
 const KEM_FINGERPRINT_DOMAIN: &[u8] = b"MajikFile/MJKB/V4/KEM-PUBLIC-KEY/v1";
 const WRAP_KEY_DOMAIN: &[u8] = b"MajikFile/MJKB/V4/recipient-wrap-key/v1";
@@ -91,8 +91,16 @@ pub fn build_mjkb_v4_recipient_wrap_key_info(
     info.push(MJKB_V4_FORMAT_VERSION);
     append_lp16(&mut info, context.suite_id.as_bytes(), "suite identifier")?;
     info.extend_from_slice(context.container_id);
-    append_lp16(&mut info, context.identity_fingerprint.as_bytes(), "identity fingerprint")?;
-    append_lp16(&mut info, context.identity_public_key.as_bytes(), "identity public key")?;
+    append_lp16(
+        &mut info,
+        context.identity_fingerprint.as_bytes(),
+        "identity fingerprint",
+    )?;
+    append_lp16(
+        &mut info,
+        context.identity_public_key.as_bytes(),
+        "identity public key",
+    )?;
     append_lp16(&mut info, context.kem_key_id.as_bytes(), "KEM KeyId")?;
     info.extend_from_slice(context.kem_key_fingerprint);
     info.extend_from_slice(&encapsulation_digest);
@@ -115,12 +123,24 @@ pub fn build_mjkb_v4_recipient_wrap_aad(
     aad.push(MJKB_V4_FORMAT_VERSION);
     append_lp16(&mut aad, context.suite_id.as_bytes(), "suite identifier")?;
     aad.extend_from_slice(context.container_id);
-    append_lp16(&mut aad, context.identity_fingerprint.as_bytes(), "identity fingerprint")?;
-    append_lp16(&mut aad, context.identity_public_key.as_bytes(), "identity public key")?;
+    append_lp16(
+        &mut aad,
+        context.identity_fingerprint.as_bytes(),
+        "identity fingerprint",
+    )?;
+    append_lp16(
+        &mut aad,
+        context.identity_public_key.as_bytes(),
+        "identity public key",
+    )?;
     append_lp16(&mut aad, context.kem_key_id.as_bytes(), "KEM KeyId")?;
     aad.extend_from_slice(context.kem_key_fingerprint);
     aad.extend_from_slice(&encapsulation_digest);
-    append_lp16(&mut aad, wrapping_algorithm_id.as_bytes(), "wrapping algorithm identifier")?;
+    append_lp16(
+        &mut aad,
+        wrapping_algorithm_id.as_bytes(),
+        "wrapping algorithm identifier",
+    )?;
     Ok(aad)
 }
 
@@ -130,7 +150,9 @@ pub fn derive_mjkb_v4_recipient_wrapping_key(
     context: &MjkbV4RecipientTranscriptContext<'_>,
 ) -> Result<[u8; 32]> {
     if shared_secret.is_empty() {
-        return Err(MajikFileError::invalid_input("KEM shared secret must be non-empty"));
+        return Err(MajikFileError::invalid_input(
+            "KEM shared secret must be non-empty",
+        ));
     }
     let salt = build_mjkb_v4_recipient_wrap_key_salt(context)?;
     let info = build_mjkb_v4_recipient_wrap_key_info(context)?;
@@ -179,7 +201,9 @@ pub fn compute_mjkb_v4_metadata_digest(
         ));
     }
     let declared = u32::from_be_bytes(
-        header_bytes[17..21].try_into().expect("header length validated"),
+        header_bytes[17..21]
+            .try_into()
+            .expect("header length validated"),
     ) as usize;
     if declared != payload_bytes.len() {
         return Err(MajikFileError::invalid_input(
@@ -202,7 +226,9 @@ pub fn build_mjkb_v4_chunk_aad(
     ciphertext_length: u32,
 ) -> Result<Vec<u8>> {
     if metadata_digest.len() != 32 {
-        return Err(MajikFileError::invalid_input("metadataDigest must be exactly 32 bytes"));
+        return Err(MajikFileError::invalid_input(
+            "metadataDigest must be exactly 32 bytes",
+        ));
     }
     if counter >= MJKB_V4_MAX_RECORD_COUNTER {
         return Err(MajikFileError::invalid_input(
@@ -231,7 +257,9 @@ pub fn build_mjkb_v4_manifest_aad(
     ciphertext_length: u32,
 ) -> Result<Vec<u8>> {
     if metadata_digest.len() != 32 {
-        return Err(MajikFileError::invalid_input("metadataDigest must be exactly 32 bytes"));
+        return Err(MajikFileError::invalid_input(
+            "metadataDigest must be exactly 32 bytes",
+        ));
     }
     if counter > MJKB_V4_MAX_RECORD_COUNTER {
         return Err(MajikFileError::invalid_input(
@@ -290,10 +318,9 @@ mod tests {
     fn context() -> MjkbV4RecipientTranscriptContext<'static> {
         static CONTAINER_ID: [u8; 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
         static FINGERPRINT: [u8; 32] = [
-            0xae, 0xe2, 0x29, 0x2a, 0x82, 0xff, 0xf3, 0x32,
-            0x7f, 0x77, 0xe2, 0x54, 0x07, 0xb3, 0x82, 0x1f,
-            0x3d, 0x1d, 0x2d, 0x21, 0x29, 0x9c, 0x57, 0x17,
-            0x33, 0x64, 0x20, 0x1b, 0x88, 0x44, 0x27, 0x89,
+            0xae, 0xe2, 0x29, 0x2a, 0x82, 0xff, 0xf3, 0x32, 0x7f, 0x77, 0xe2, 0x54, 0x07, 0xb3,
+            0x82, 0x1f, 0x3d, 0x1d, 0x2d, 0x21, 0x29, 0x9c, 0x57, 0x17, 0x33, 0x64, 0x20, 0x1b,
+            0x88, 0x44, 0x27, 0x89,
         ];
         static ENCAPSULATION: [u8; 1088] = {
             let mut bytes = [0_u8; 1088];
@@ -368,10 +395,18 @@ mod tests {
 
     #[test]
     fn matches_typescript_chunk_and_manifest_aad_lengths() {
-        let digest: Vec<u8> = hex::decode(
-            "fc10222e8fec1fb3f3a9f6ee8c123476bbdbcdd6aac91e200cc1e6424addab45",
-        ).unwrap();
-        assert_eq!(build_mjkb_v4_chunk_aad(&digest, 1, 1_048_592).unwrap().len(), 75);
-        assert_eq!(build_mjkb_v4_manifest_aad(&digest, 2, 4_112).unwrap().len(), 78);
+        let digest: Vec<u8> =
+            hex::decode("fc10222e8fec1fb3f3a9f6ee8c123476bbdbcdd6aac91e200cc1e6424addab45")
+                .unwrap();
+        assert_eq!(
+            build_mjkb_v4_chunk_aad(&digest, 1, 1_048_592)
+                .unwrap()
+                .len(),
+            75
+        );
+        assert_eq!(
+            build_mjkb_v4_manifest_aad(&digest, 2, 4_112).unwrap().len(),
+            78
+        );
     }
 }

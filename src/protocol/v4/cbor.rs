@@ -65,9 +65,10 @@ struct Encoder {
 
 impl Encoder {
     fn count_item(&mut self) -> Result<()> {
-        self.items = self.items.checked_add(1).ok_or_else(|| {
-            MajikFileError::invalid_input("CBOR item count overflow")
-        })?;
+        self.items = self
+            .items
+            .checked_add(1)
+            .ok_or_else(|| MajikFileError::invalid_input("CBOR item count overflow"))?;
         if self.items > self.limits.max_items {
             return Err(MajikFileError::invalid_input(
                 "CBOR item count exceeds the configured limit",
@@ -77,9 +78,11 @@ impl Encoder {
     }
 
     fn ensure_size(&self, additional: usize) -> Result<()> {
-        let total = self.output.len().checked_add(additional).ok_or_else(|| {
-            MajikFileError::invalid_input("CBOR output size overflow")
-        })?;
+        let total = self
+            .output
+            .len()
+            .checked_add(additional)
+            .ok_or_else(|| MajikFileError::invalid_input("CBOR output size overflow"))?;
         if total > self.limits.max_bytes {
             return Err(MajikFileError::invalid_input(
                 "CBOR payload exceeds the configured byte limit",
@@ -97,9 +100,11 @@ impl Encoder {
     }
 
     fn bytes(&mut self, major: u8, bytes: &[u8]) -> Result<()> {
-        self.head(major, u64::try_from(bytes.len()).map_err(|_| {
-            MajikFileError::invalid_input("CBOR string length exceeds u64")
-        })?)?;
+        self.head(
+            major,
+            u64::try_from(bytes.len())
+                .map_err(|_| MajikFileError::invalid_input("CBOR string length exceeds u64"))?,
+        )?;
         self.ensure_size(bytes.len())?;
         self.output.extend_from_slice(bytes);
         Ok(())
@@ -118,9 +123,12 @@ impl Encoder {
             CborValue::Bytes(bytes) => self.bytes(2, bytes),
             CborValue::Text(text) => self.bytes(3, text.as_bytes()),
             CborValue::Array(values) => {
-                self.head(4, u64::try_from(values.len()).map_err(|_| {
-                    MajikFileError::invalid_input("CBOR array length exceeds u64")
-                })?)?;
+                self.head(
+                    4,
+                    u64::try_from(values.len()).map_err(|_| {
+                        MajikFileError::invalid_input("CBOR array length exceeds u64")
+                    })?,
+                )?;
                 for child in values {
                     self.value(child, depth + 1)?;
                 }
@@ -136,9 +144,12 @@ impl Encoder {
                         ));
                     }
                 }
-                self.head(5, u64::try_from(sorted.len()).map_err(|_| {
-                    MajikFileError::invalid_input("CBOR map length exceeds u64")
-                })?)?;
+                self.head(
+                    5,
+                    u64::try_from(sorted.len()).map_err(|_| {
+                        MajikFileError::invalid_input("CBOR map length exceeds u64")
+                    })?,
+                )?;
                 for (key, child) in sorted {
                     self.count_item()?;
                     self.head(0, *key)?;
@@ -189,17 +200,19 @@ struct Decoder<'a> {
 
 impl<'a> Decoder<'a> {
     fn read_byte(&mut self) -> Result<u8> {
-        let value = *self.bytes.get(self.offset).ok_or_else(|| {
-            MajikFileError::format_error("Unexpected end of CBOR payload")
-        })?;
+        let value = *self
+            .bytes
+            .get(self.offset)
+            .ok_or_else(|| MajikFileError::format_error("Unexpected end of CBOR payload"))?;
         self.offset += 1;
         Ok(value)
     }
 
     fn read_exact(&mut self, length: usize) -> Result<&'a [u8]> {
-        let end = self.offset.checked_add(length).ok_or_else(|| {
-            MajikFileError::format_error("CBOR length overflow")
-        })?;
+        let end = self
+            .offset
+            .checked_add(length)
+            .ok_or_else(|| MajikFileError::format_error("CBOR length overflow"))?;
         if end > self.bytes.len() {
             return Err(MajikFileError::format_error(
                 "CBOR byte or text string is truncated",
@@ -237,9 +250,10 @@ impl<'a> Decoder<'a> {
     }
 
     fn count_item(&mut self) -> Result<()> {
-        self.items = self.items.checked_add(1).ok_or_else(|| {
-            MajikFileError::format_error("CBOR item count overflow")
-        })?;
+        self.items = self
+            .items
+            .checked_add(1)
+            .ok_or_else(|| MajikFileError::format_error("CBOR item count overflow"))?;
         if self.items > self.limits.max_items {
             return Err(MajikFileError::format_error(
                 "CBOR item count exceeds the configured limit",
@@ -345,9 +359,7 @@ impl<'a> Decoder<'a> {
                 }
                 Ok(CborValue::Map(entries))
             }
-            _ => Err(MajikFileError::format_error(
-                "Unsupported CBOR major type",
-            )),
+            _ => Err(MajikFileError::format_error("Unsupported CBOR major type")),
         }
     }
 }
@@ -387,10 +399,7 @@ mod tests {
 
     #[test]
     fn encodes_small_integer_map_deterministically() {
-        let value = CborValue::Map(vec![
-            (1, CborValue::UInt(2)),
-            (0, CborValue::UInt(1)),
-        ]);
+        let value = CborValue::Map(vec![(1, CborValue::UInt(2)), (0, CborValue::UInt(1))]);
         assert_eq!(
             encode_deterministic_cbor(&value, CborLimits::default()).unwrap(),
             [0xa2, 0x00, 0x01, 0x01, 0x02]
@@ -399,25 +408,16 @@ mod tests {
 
     #[test]
     fn rejects_non_shortest_and_unordered_encodings() {
-        assert!(decode_deterministic_cbor(
-            &[0x18, 0x01],
-            CborLimits::default()
-        ).is_err());
-        assert!(decode_deterministic_cbor(
-            &[0xa2, 0x01, 0x02, 0x00, 0x01],
-            CborLimits::default()
-        ).is_err());
+        assert!(decode_deterministic_cbor(&[0x18, 0x01], CborLimits::default()).is_err());
+        assert!(
+            decode_deterministic_cbor(&[0xa2, 0x01, 0x02, 0x00, 0x01], CborLimits::default())
+                .is_err()
+        );
     }
 
     #[test]
     fn rejects_indefinite_and_invalid_utf8() {
-        assert!(decode_deterministic_cbor(
-            &[0x9f, 0xff],
-            CborLimits::default()
-        ).is_err());
-        assert!(decode_deterministic_cbor(
-            &[0x61, 0xff],
-            CborLimits::default()
-        ).is_err());
+        assert!(decode_deterministic_cbor(&[0x9f, 0xff], CborLimits::default()).is_err());
+        assert!(decode_deterministic_cbor(&[0x61, 0xff], CborLimits::default()).is_err());
     }
 }

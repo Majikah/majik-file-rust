@@ -1,8 +1,8 @@
 //! Fixed 21-byte MJKB V4 header and CBOR metadata block.
 
-use crate::core::error::{MajikFileError, Result};
 use super::payload::{MjkbV4Payload, MJKB_V4_FORMAT_VERSION, MJKB_V4_MAX_PAYLOAD_BYTES};
 use super::transcript::compute_metadata_digest;
+use crate::core::error::{MajikFileError, Result};
 
 pub const MJKB_V4_MAGIC: [u8; 4] = *b"MJKB";
 pub const MJKB_V4_HEADER_BYTES: usize = 21;
@@ -43,12 +43,11 @@ fn validate_payload_length(length: usize) -> Result<u32> {
     u32::try_from(length).map_err(|_| format_error("CBOR payload length exceeds u32"))
 }
 
-pub fn encode_mjkb_v4_header(
-    nonce_base: &[u8],
-    payload_length: usize,
-) -> Result<Vec<u8>> {
+pub fn encode_mjkb_v4_header(nonce_base: &[u8], payload_length: usize) -> Result<Vec<u8>> {
     if nonce_base.len() != MJKB_V4_NONCE_BYTES {
-        return Err(MajikFileError::invalid_input("nonceBase must be exactly 12 bytes"));
+        return Err(MajikFileError::invalid_input(
+            "nonceBase must be exactly 12 bytes",
+        ));
     }
     let payload_length = validate_payload_length(payload_length)?;
     let mut header = Vec::with_capacity(MJKB_V4_HEADER_BYTES);
