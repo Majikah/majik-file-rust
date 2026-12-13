@@ -2,6 +2,7 @@
 name = "majik-file"
 version = "1.2.1"
 edition = "2021"
+rust-version = "1.89"
 description = "Majik File is the core cryptographic engine for secure file handling in the Majikah ecosystem. It provides a post-quantum secure MJKB format designed for file encryption, multi-recipient key encapsulation, and transparent compression using NIST-standardized algorithms."
 license = "Apache-2.0"
 authors = ["Zelijah"]
@@ -22,11 +23,12 @@ tauri = ["dep:tauri"]
 # AES-256-GCM (RustCrypto) — replaces @stablelib/aes + @stablelib/gcm
 aes-gcm = { version = "0.11.1", features = ["zeroize"] }
 
-# ML-KEM-768 — replaces @noble/post-quantum. This stable release uses the
-# 2400-byte expanded secret-key encoding shared with the TypeScript SDK.
-ml-kem = { version = "0.3.4", features = ["getrandom"] }
-rand_core = "0.10.1"
+# KEM identity and ML-KEM primitives are delegated to Majik Key.
+# Hash values and the hash registry are delegated to Majik Signature.
 getrandom = "0.4.4"
+hkdf = "0.13.0"
+majik-key = "1.4.0"
+majik-signature = "2.2.0"
 # SHA-256 — replaces @stablelib/sha256
 sha2 = "0.11.3"
 # Pure-Rust zstd (all 22 levels) — replaces @bokuweb/zstd-wasm
