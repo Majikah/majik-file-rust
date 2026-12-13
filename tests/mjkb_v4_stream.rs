@@ -7,9 +7,9 @@ use majik_file::core::cbor::mjkb_v4_payload::{
 use majik_file::core::error::MajikFileErrorCode;
 use majik_file::core::types::MajikFileEncryptionIdentity;
 use majik_file::protocol::v4::{
-    decrypt_mjkb_v4_container_stream, encode_mjkb_v4_metadata,
-    encrypt_mjkb_v4_container_stream, MjkbV4DecryptOptions, MjkbV4Manifest,
-    MjkbV4RecipientKeyHandler, MjkbV4StagingSink, MjkbV4StreamOptions,
+    decrypt_mjkb_v4_container_stream, encode_mjkb_v4_metadata, encrypt_mjkb_v4_container_stream,
+    MjkbV4DecryptOptions, MjkbV4Manifest, MjkbV4RecipientKeyHandler, MjkbV4StagingSink,
+    MjkbV4StreamOptions,
 };
 use majik_key::generate_ml_kem_keypair;
 
@@ -69,10 +69,16 @@ fn prepare_metadata(
     owner: &MajikFileEncryptionIdentity,
     plaintext_size: u64,
     compression_applied: bool,
-) -> (majik_file::protocol::v4::MjkbV4PreparedSharedKeys, majik_file::protocol::v4::MjkbV4EncodedMetadata) {
+ ) -> (
+    majik_file::protocol::v4::MjkbV4PreparedSharedKeys,
+    majik_file::protocol::v4::MjkbV4EncodedMetadata,
+) {
     let handler = MjkbV4RecipientKeyHandler::new().unwrap();
     let prepared = handler
-        .prepare_shared(owner, std::iter::empty::<&majik_file::core::types::MajikFileRecipient>())
+        .prepare_shared(
+            owner,
+            std::iter::empty::<&majik_file::core::types::MajikFileRecipient>(),
+        )
         .unwrap();
     let payload = MjkbV4Payload {
         schema_version: MJKB_V4_PAYLOAD_SCHEMA,
@@ -146,8 +152,8 @@ fn round_trips_uncompressed_multi_record_stream() {
 
 #[test]
 fn round_trips_a_single_bounded_zstandard_frame() {
-    let plaintext = b"MJKB V4 authenticated streaming with strict one-frame zstd validation. "
-        .repeat(12_000);
+    let plaintext =
+        b"MJKB V4 authenticated streaming with strict one-frame zstd validation. ".repeat(12_000);
     let (_container, chunk_count) = round_trip(&plaintext, true);
     assert!(chunk_count >= 1);
 }
