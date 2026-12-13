@@ -69,7 +69,7 @@ fn prepare_metadata(
     owner: &MajikFileEncryptionIdentity,
     plaintext_size: u64,
     compression_applied: bool,
- ) -> (
+) -> (
     majik_file::protocol::v4::MjkbV4PreparedSharedKeys,
     majik_file::protocol::v4::MjkbV4EncodedMetadata,
 ) {
