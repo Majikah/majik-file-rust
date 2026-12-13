@@ -180,9 +180,9 @@ fn parse_encoded_metadata(metadata: &MjkbV4EncodedMetadata) -> Result<MjkbV4Pars
 
 fn validate_window_limit(value: Option<u64>) -> Result<u64> {
     let value = value.unwrap_or(DEFAULT_MAX_ZSTD_WINDOW_BYTES);
-    if !(1_024..=DEFAULT_MAX_ZSTD_WINDOW_BYTES).contains(&value) {
+    if !(1..=DEFAULT_MAX_ZSTD_WINDOW_BYTES).contains(&value) {
         return Err(MajikFileError::invalid_input(format!(
-            "maxZstdWindowBytes must be between 1024 and {DEFAULT_MAX_ZSTD_WINDOW_BYTES}"
+            "maxZstdWindowBytes must be between 1 and {DEFAULT_MAX_ZSTD_WINDOW_BYTES}"
         )));
     }
     Ok(value)
@@ -907,7 +907,7 @@ fn decrypt_inner<R: Read>(
     let record_reader = if metadata.payload.stream.compression_applied {
         let mut frame_decoder = FrameDecoder::new();
         frame_decoder
-            .set_max_window_size(max_zstd_window_bytes)
+            .set_max_window_size(max_zstd_window_bytes.max(1_024))
             .map_err(|error| {
                 MajikFileError::invalid_input(format!(
                     "maxZstdWindowBytes is not supported by the Zstandard decoder: {error}"
