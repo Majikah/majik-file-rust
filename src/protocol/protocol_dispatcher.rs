@@ -19,8 +19,7 @@ use crate::protocol::v1::MjkbV1ProtocolHandler;
 use crate::protocol::v2::MjkbV2ProtocolHandler;
 use crate::protocol::v3::MjkbV3ProtocolHandler;
 use crate::protocol::v4::{
-    parse_mjkb_v4_header, parse_mjkb_v4_metadata, MjkbV4DistributionMode,
-    MJKB_V4_HEADER_BYTES,
+    parse_mjkb_v4_header, parse_mjkb_v4_metadata, MjkbV4DistributionMode, MJKB_V4_HEADER_BYTES,
 };
 
 const MAX_LEGACY_GROUP_ENTRIES: usize = 101;
@@ -119,7 +118,10 @@ fn read_declared_version(binary: &[u8]) -> Result<MjkbContainerVersion> {
         MJKB_VERSION => Ok(MjkbContainerVersion::V2),
         MJKB_VERSION_STREAMING => Ok(MjkbContainerVersion::V3),
         MJKB_VERSION_V4 => Ok(MjkbContainerVersion::V4),
-        version => Err(MajikFileError::unsupported_version(version, MJKB_VERSION_V4)),
+        version => Err(MajikFileError::unsupported_version(
+            version,
+            MJKB_VERSION_V4,
+        )),
     }
 }
 
@@ -138,11 +140,9 @@ pub fn parse_mjkb_with_protocol(binary: &[u8]) -> Result<ParsedMjkbProtocol> {
         MjkbContainerVersion::V1 => MjkbProtocolVersion::V1,
         MjkbContainerVersion::V2 => MjkbProtocolVersion::V2,
         MjkbContainerVersion::V3 => MjkbProtocolVersion::V3,
-        MjkbContainerVersion::V4 => {
-            return Err(MajikFileError::invalid_input(
-                "MJKB V4 uses deterministic-CBOR metadata and the authenticated V4 container reader",
-            ))
-        }
+        MjkbContainerVersion::V4 => return Err(MajikFileError::invalid_input(
+            "MJKB V4 uses deterministic-CBOR metadata and the authenticated V4 container reader",
+        )),
     };
     let handler = handler_for(version);
     let decoded = handler.parse(binary)?;
@@ -237,7 +237,10 @@ fn inspect_legacy_payload(
         None
     };
     let (chunk_size, stream_suite) = match &decoded.payload {
-        AnyMjkbPayload::V3(payload) => (Some(payload.chunk_size()), Some(payload.stream_suite().to_string())),
+        AnyMjkbPayload::V3(payload) => (
+            Some(payload.chunk_size()),
+            Some(payload.stream_suite().to_string()),
+        ),
         _ => (None, None),
     };
 
@@ -304,10 +307,8 @@ pub fn inspect_mjkb_with_protocol(binary: &[u8]) -> Result<MjkbInspectionResult>
                     "Malformed MJKB v4: truncated deterministic-CBOR payload",
                 ));
             }
-            let metadata = parse_mjkb_v4_metadata(
-                header_bytes,
-                &binary[MJKB_V4_HEADER_BYTES..payload_end],
-            )?;
+            let metadata =
+                parse_mjkb_v4_metadata(header_bytes, &binary[MJKB_V4_HEADER_BYTES..payload_end])?;
             let encrypted_body_bytes = binary.len() - payload_end;
             if encrypted_body_bytes == 0 {
                 return Err(MajikFileError::format_error(
@@ -327,14 +328,16 @@ pub fn inspect_mjkb_with_protocol(binary: &[u8]) -> Result<MjkbInspectionResult>
                     mime_type: payload.file.mime_type,
                     original_size: Some(payload.file.original_size),
                 },
-                recipients: payload.recipients.into_iter().map(|recipient| {
-                    MjkbInspectionRecipient {
+                recipients: payload
+                    .recipients
+                    .into_iter()
+                    .map(|recipient| MjkbInspectionRecipient {
                         identity_fingerprint: Some(recipient.identity_fingerprint),
                         identity_public_key: Some(recipient.identity_public_key),
                         kem_key_id: Some(recipient.kem_key_id),
                         kem_key_fingerprint: Some(recipient.kem_key_fingerprint),
-                    }
-                }).collect(),
+                    })
+                    .collect(),
                 compression: MjkbInspectionCompression {
                     applied: Some(payload.stream.compression_applied),
                     algorithm: if payload.stream.compression_applied {
