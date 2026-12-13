@@ -10,6 +10,11 @@ use std::sync::Arc;
 
 use majik_key::KeyId;
 
+use crate::core::cbor::mjkb_v4_payload::{
+    MjkbV4CekWrapper, MjkbV4DistributionMode, MjkbV4Recipient, MJKB_V4_KEM_ID,
+    MJKB_V4_MAX_IDENTITY_TEXT_BYTES, MJKB_V4_MAX_KEM_ENCAPSULATION_BYTES, MJKB_V4_MAX_RECIPIENTS,
+    MJKB_V4_SUITE_ID, MJKB_V4_WRAPPING_AEAD_ID,
+};
 use crate::core::crypto::crypto_provider::generate_random_bytes;
 use crate::core::crypto::encryption::{
     DecryptionInput, EncryptionHandler, EncryptionInput, ENCRYPTION_HANDLER_REGISTRY,
@@ -28,19 +33,13 @@ use crate::core::crypto::transcripts::mjkb_v4::{
 use crate::core::crypto::zeroize::{Zeroize, Zeroizing};
 use crate::core::error::{MajikFileError, Result};
 use crate::core::types::{MajikFileEncryptionIdentity, MajikFileIdentity, MajikFileRecipient};
-use crate::core::cbor::mjkb_v4_payload::{
-    MjkbV4CekWrapper, MjkbV4DistributionMode, MjkbV4Recipient,
-    MJKB_V4_KEM_ID, MJKB_V4_MAX_IDENTITY_TEXT_BYTES, MJKB_V4_MAX_KEM_ENCAPSULATION_BYTES,
-    MJKB_V4_MAX_RECIPIENTS, MJKB_V4_SUITE_ID, MJKB_V4_WRAPPING_AEAD_ID,
-};
 
 const CONTENT_KEY_BYTES: usize = 32;
 const WRAPPING_NONCE_BYTES: usize = 12;
 const WRAPPING_TAG_BYTES: usize = 16;
 const WRAPPED_CONTENT_KEY_BYTES: usize = CONTENT_KEY_BYTES + WRAPPING_TAG_BYTES;
 
-pub type MjkbV4RandomBytes =
-    Arc<dyn Fn(usize) -> Result<Vec<u8>> + Send + Sync + 'static>;
+pub type MjkbV4RandomBytes = Arc<dyn Fn(usize) -> Result<Vec<u8>> + Send + Sync + 'static>;
 
 /// Public identity material accepted by V4 recipient preparation.
 ///
@@ -273,10 +272,7 @@ fn validate_identity_text(value: &str, label: &str) -> Result<()> {
     Ok(())
 }
 
-fn constraint_accepts(
-    length: usize,
-    constraint: ByteLengthConstraint,
-) -> bool {
+fn constraint_accepts(length: usize, constraint: ByteLengthConstraint) -> bool {
     constraint.accepts(length)
 }
 
@@ -286,9 +282,7 @@ fn assert_handler_length(
     label: &str,
 ) -> Result<()> {
     if !constraint_accepts(length, constraint) {
-        return Err(invalid(format!(
-            "{label} has an unsupported byte length"
-        )));
+        return Err(invalid(format!("{label} has an unsupported byte length")));
     }
     Ok(())
 }
@@ -298,7 +292,10 @@ fn to_candidate(
     label: &str,
     kem: &dyn KEMHandler,
 ) -> Result<RecipientCandidate> {
-    validate_identity_text(identity.fingerprint, &format!("{label} identity fingerprint"))?;
+    validate_identity_text(
+        identity.fingerprint,
+        &format!("{label} identity fingerprint"),
+    )?;
     validate_identity_text(identity.public_key, &format!("{label} identity public key"))?;
     assert_handler_length(
         identity.ml_kem_public_key.len(),
@@ -394,8 +391,7 @@ impl MjkbV4RecipientKeyHandler {
     }
 
     fn random(&self, length: usize) -> Result<Vec<u8>> {
-        let mut source = (self.random_bytes)(length)
-            .map_err(encryption_error)?;
+        let mut source = (self.random_bytes)(length).map_err(encryption_error)?;
         if source.len() != length {
             source.zeroize();
             return Err(MajikFileError::encryption_failed(Some(Box::new(
@@ -413,10 +409,8 @@ impl MjkbV4RecipientKeyHandler {
         shared_secret: &[u8],
         context: &MjkbV4RecipientTranscriptContext<'_>,
     ) -> Result<Zeroizing<Vec<u8>>> {
-        let salt = build_mjkb_v4_recipient_wrap_key_salt(context)
-            .map_err(encryption_error)?;
-        let info = build_mjkb_v4_recipient_wrap_key_info(context)
-            .map_err(encryption_error)?;
+        let salt = build_mjkb_v4_recipient_wrap_key_salt(context).map_err(encryption_error)?;
+        let info = build_mjkb_v4_recipient_wrap_key_info(context).map_err(encryption_error)?;
         let wrapping_key = self
             .kdf
             .derive(KeyDerivationInput {
@@ -434,16 +428,9 @@ impl MjkbV4RecipientKeyHandler {
         Ok(wrapping_key)
     }
 
-    fn prepare_core(
-        &self,
-        identities: Vec<MjkbV4RecipientIdentity<'_>>,
-    ) -> Result<PreparedCore> {
+    fn prepare_core(&self, identities: Vec<MjkbV4RecipientIdentity<'_>>) -> Result<PreparedCore> {
         let mut candidates = Vec::with_capacity(identities.len());
-        candidates.push(to_candidate(
-            identities[0],
-            "owner",
-            self.kem.as_ref(),
-        )?);
+        candidates.push(to_candidate(identities[0], "owner", self.kem.as_ref())?);
         for (index, identity) in identities.iter().copied().enumerate().skip(1) {
             candidates.push(to_candidate(
                 identity,
@@ -471,9 +458,7 @@ impl MjkbV4RecipientKeyHandler {
             }
         }
 
-        candidates.sort_by(|left, right| {
-            left.identity_sort_bytes.cmp(&right.identity_sort_bytes)
-        });
+        candidates.sort_by(|left, right| left.identity_sort_bytes.cmp(&right.identity_sort_bytes));
 
         let container_id = self.random(16)?;
         let content_key = Zeroizing::new(self.random(CONTENT_KEY_BYTES)?);
@@ -518,8 +503,8 @@ impl MjkbV4RecipientKeyHandler {
             };
 
             let context = build_transcript_context(&self.suite, &container_id, &recipient);
-            let wrapping_key = self
-                .derive_wrapping_key(encapsulated.shared_secret.as_slice(), &context)?;
+            let wrapping_key =
+                self.derive_wrapping_key(encapsulated.shared_secret.as_slice(), &context)?;
             let nonce = self.random(WRAPPING_NONCE_BYTES)?;
             let aad = build_mjkb_v4_recipient_wrap_aad(&context, self.encryption.id())
                 .map_err(encryption_error)?;
@@ -643,17 +628,17 @@ impl MjkbV4RecipientKeyHandler {
             .unwrap_or(recipient.identity_public_key.as_str());
         validate_identity_text(identity_public_key, "identity public key")?;
 
-        let expected_wrapped_length =
-            CONTENT_KEY_BYTES + self.encryption.sizes().tag;
-        if (identity.public_key.is_some()
-            && recipient.identity_public_key != identity_public_key)
+        let expected_wrapped_length = CONTENT_KEY_BYTES + self.encryption.sizes().tag;
+        if (identity.public_key.is_some() && recipient.identity_public_key != identity_public_key)
             || recipient.kem_key_id != self.kem.key_id().as_str()
             || recipient.wrapping.algorithm != self.encryption.id()
             || recipient.wrapping.nonce.len() != self.encryption.sizes().nonce
             || recipient.wrapping.ciphertext.len() != expected_wrapped_length
             || recipient.kem_key_fingerprint.len() != 32
         {
-            return Err(invalid("Recipient metadata does not match the local identity"));
+            return Err(invalid(
+                "Recipient metadata does not match the local identity",
+            ));
         }
         assert_handler_length(
             recipient.encapsulation.len(),
@@ -667,10 +652,8 @@ impl MjkbV4RecipientKeyHandler {
                 self.kem.sizes().public_key,
                 "local KEM public key",
             )?;
-            let local_fingerprint = compute_mjkb_v4_kem_public_key_fingerprint(
-                self.kem.key_id().as_str(),
-                public_key,
-            )?;
+            let local_fingerprint =
+                compute_mjkb_v4_kem_public_key_fingerprint(self.kem.key_id().as_str(), public_key)?;
             if !constant_time_equal(&local_fingerprint, &recipient.kem_key_fingerprint) {
                 return Err(invalid("Local KEM public-key fingerprint does not match"));
             }
@@ -694,10 +677,8 @@ impl MjkbV4RecipientKeyHandler {
         let wrapping_key = self
             .derive_wrapping_key(shared_secret.as_slice(), &context)
             .map_err(|_| invalid("Unable to derive recipient wrapper key"))?;
-        let aad = build_mjkb_v4_recipient_wrap_aad(
-            &context,
-            recipient.wrapping.algorithm.as_str(),
-        )?;
+        let aad =
+            build_mjkb_v4_recipient_wrap_aad(&context, recipient.wrapping.algorithm.as_str())?;
         let content_key = self
             .encryption
             .decrypt(DecryptionInput {
@@ -711,7 +692,9 @@ impl MjkbV4RecipientKeyHandler {
         if content_key.len() != CONTENT_KEY_BYTES {
             let mut content_key = content_key;
             content_key.zeroize();
-            return Err(invalid("Recipient CEK wrapper returned an invalid key length"));
+            return Err(invalid(
+                "Recipient CEK wrapper returned an invalid key length",
+            ));
         }
 
         Ok(Zeroizing::new(content_key))

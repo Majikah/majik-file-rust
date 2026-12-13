@@ -4,17 +4,13 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
 use majik_file::core::cbor::mjkb_v4_payload::{
-    MjkbV4DistributionMode, MjkbV4FileMetadata, MjkbV4Payload,
-    MjkbV4StreamParameters, MJKB_V4_CHUNK_SIZE_BYTES, MJKB_V4_PAYLOAD_SCHEMA,
-    MJKB_V4_SUITE_ID,
+    MjkbV4DistributionMode, MjkbV4FileMetadata, MjkbV4Payload, MjkbV4StreamParameters,
+    MJKB_V4_CHUNK_SIZE_BYTES, MJKB_V4_PAYLOAD_SCHEMA, MJKB_V4_SUITE_ID,
 };
 use majik_file::core::error::MajikFileErrorCode;
-use majik_file::core::types::{
-    MajikFileEncryptionIdentity, MajikFileIdentity, MajikFileRecipient,
-};
+use majik_file::core::types::{MajikFileEncryptionIdentity, MajikFileIdentity, MajikFileRecipient};
 use majik_file::protocol::v4::recipient_key_handler::{
-    MjkbV4DecryptIdentity, MjkbV4RecipientKeyHandler,
-    MjkbV4RecipientKeyHandlerOptions,
+    MjkbV4DecryptIdentity, MjkbV4RecipientKeyHandler, MjkbV4RecipientKeyHandlerOptions,
 };
 use majik_key::generate_ml_kem_keypair;
 
@@ -63,10 +59,7 @@ fn prepares_one_shared_cek_with_an_independent_authenticated_wrapper_per_partici
     let owner_secret_before = owner.full_identity.ml_kem_secret_key.to_vec();
 
     let mut prepared = handler
-        .prepare_shared(
-            &owner.public_identity,
-            [&bob.recipient, &alice.recipient],
-        )
+        .prepare_shared(&owner.public_identity, [&bob.recipient, &alice.recipient])
         .unwrap();
 
     assert_eq!(prepared.suite_id, MJKB_V4_SUITE_ID);
@@ -101,22 +94,13 @@ fn prepares_one_shared_cek_with_an_independent_authenticated_wrapper_per_partici
 
     let envelope = prepared.envelope();
     let owner_cek = handler
-        .unwrap_recipient(
-            &envelope,
-            MjkbV4DecryptIdentity::from(&owner.full_identity),
-        )
+        .unwrap_recipient(&envelope, MjkbV4DecryptIdentity::from(&owner.full_identity))
         .unwrap();
     let alice_cek = handler
-        .unwrap_recipient(
-            &envelope,
-            MjkbV4DecryptIdentity::from(&alice.full_identity),
-        )
+        .unwrap_recipient(&envelope, MjkbV4DecryptIdentity::from(&alice.full_identity))
         .unwrap();
     let bob_cek = handler
-        .unwrap_recipient(
-            &envelope,
-            MjkbV4DecryptIdentity::from(&bob.full_identity),
-        )
+        .unwrap_recipient(&envelope, MjkbV4DecryptIdentity::from(&bob.full_identity))
         .unwrap();
 
     assert_eq!(owner_cek.as_slice(), prepared.content_key());
@@ -158,9 +142,7 @@ fn prepares_independent_per_recipient_envelopes() {
     let mut first = handler
         .prepare_per_recipient(&owner.public_identity)
         .unwrap();
-    let mut second = handler
-        .prepare_per_recipient(&owner.recipient)
-        .unwrap();
+    let mut second = handler.prepare_per_recipient(&owner.recipient).unwrap();
 
     assert_eq!(first.recipients.len(), 1);
     assert_eq!(second.recipients.len(), 1);
@@ -184,7 +166,10 @@ fn unwraps_using_the_minimal_legacy_compatible_decrypt_identity() {
     let handler = handler();
     let owner = make_identity("minimal-identity");
     let mut prepared = handler
-        .prepare_shared(&owner.public_identity, std::iter::empty::<&MajikFileRecipient>())
+        .prepare_shared(
+            &owner.public_identity,
+            std::iter::empty::<&MajikFileRecipient>(),
+        )
         .unwrap();
 
     let minimal_identity = MjkbV4DecryptIdentity::new(
@@ -203,7 +188,10 @@ fn hides_decapsulation_and_wrapper_failures_behind_one_decryption_error() {
     let handler = handler();
     let owner = make_identity("failure-uniformity");
     let mut prepared = handler
-        .prepare_shared(&owner.public_identity, std::iter::empty::<&MajikFileRecipient>())
+        .prepare_shared(
+            &owner.public_identity,
+            std::iter::empty::<&MajikFileRecipient>(),
+        )
         .unwrap();
     let original = prepared.envelope();
 
@@ -241,7 +229,10 @@ fn rejects_transplanted_wrappers_changed_public_identity_and_mismatched_local_ke
     let owner = make_identity("recipient-binding");
     let unrelated = make_identity("unrelated");
     let mut prepared = handler
-        .prepare_shared(&owner.public_identity, std::iter::empty::<&MajikFileRecipient>())
+        .prepare_shared(
+            &owner.public_identity,
+            std::iter::empty::<&MajikFileRecipient>(),
+        )
         .unwrap();
     let envelope = prepared.envelope();
 
@@ -285,10 +276,7 @@ fn rejects_duplicate_account_identities_and_duplicate_kem_public_keys_before_wra
     let another = make_identity("duplicate-other");
 
     let duplicate_identity = handler
-        .prepare_shared(
-            &owner.public_identity,
-            [&owner.recipient],
-        )
+        .prepare_shared(&owner.public_identity, [&owner.recipient])
         .unwrap_err();
     assert_eq!(duplicate_identity.code, MajikFileErrorCode::InvalidInput);
     assert!(duplicate_identity
@@ -339,15 +327,16 @@ fn zeroizes_transient_random_source_buffers_after_copying_them() {
         *next = next.wrapping_add(1);
         Ok(vec![value; length])
     });
-    let test_handler = MjkbV4RecipientKeyHandler::with_options(
-        MjkbV4RecipientKeyHandlerOptions {
-            random_bytes: Some(random_bytes),
-        },
-    )
+    let test_handler = MjkbV4RecipientKeyHandler::with_options(MjkbV4RecipientKeyHandlerOptions {
+        random_bytes: Some(random_bytes),
+    })
     .unwrap();
 
     let mut prepared = test_handler
-        .prepare_shared(&owner.public_identity, std::iter::empty::<&MajikFileRecipient>())
+        .prepare_shared(
+            &owner.public_identity,
+            std::iter::empty::<&MajikFileRecipient>(),
+        )
         .unwrap();
     assert_eq!(prepared.container_id, vec![0x00; 16]);
     assert_eq!(prepared.content_key(), &[0x01; 32]);
@@ -357,19 +346,19 @@ fn zeroizes_transient_random_source_buffers_after_copying_them() {
 
 #[test]
 fn rejects_invalid_csprng_output_and_zeroizes_the_returned_allocation() {
-    let random_bytes: MjkbV4RandomBytes = Arc::new(|length| {
-        Ok(vec![0x77; length.saturating_sub(1)])
-    });
-    let test_handler = MjkbV4RecipientKeyHandler::with_options(
-        MjkbV4RecipientKeyHandlerOptions {
-            random_bytes: Some(random_bytes),
-        },
-    )
+    let random_bytes: MjkbV4RandomBytes =
+        Arc::new(|length| Ok(vec![0x77; length.saturating_sub(1)]));
+    let test_handler = MjkbV4RecipientKeyHandler::with_options(MjkbV4RecipientKeyHandlerOptions {
+        random_bytes: Some(random_bytes),
+    })
     .unwrap();
 
     let owner = make_identity("invalid-rng");
     let error = test_handler
-        .prepare_shared(&owner.public_identity, std::iter::empty::<&MajikFileRecipient>())
+        .prepare_shared(
+            &owner.public_identity,
+            std::iter::empty::<&MajikFileRecipient>(),
+        )
         .unwrap_err();
     assert_eq!(error.code, MajikFileErrorCode::EncryptionFailed);
 }
