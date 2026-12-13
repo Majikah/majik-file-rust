@@ -57,9 +57,9 @@ pub struct MjkbV4ZstdFrameTracker {
 
 impl MjkbV4ZstdFrameTracker {
     pub fn new(maximum_window_bytes: u64) -> Result<Self> {
-        if maximum_window_bytes < 1_024 {
+        if maximum_window_bytes == 0 {
             return Err(MajikFileError::invalid_input(
-                "maxZstdWindowBytes must be at least 1024 bytes",
+                "maxZstdWindowBytes must be a positive integer",
             ));
         }
         Ok(Self {
@@ -201,9 +201,6 @@ impl MjkbV4ZstdFrameTracker {
             window_base + window_add
         };
 
-        if window_bytes == 0 {
-            return Err(invalid("frame declares a zero-byte window"));
-        }
         if window_bytes > self.maximum_window_bytes {
             return Err(invalid(format!(
                 "frame window {window_bytes} bytes exceeds maxZstdWindowBytes {}",
