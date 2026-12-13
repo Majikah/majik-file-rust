@@ -928,6 +928,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "falcon-rs"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "97afa6b3e692aa0c332b883f18e3f999e99df06331ac93196b60805950b0f65f"
+dependencies = [
+ "getrandom 0.2.17",
+ "libm",
+ "zeroize",
+]
+
+[[package]]
+name = "falcon-rs"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7efd548cc428112069ef69eb36713d1e9a7bd577aa2b500742777bcb9d3a1d26"
+dependencies = [
+ "falcon-rs 0.3.1",
+ "getrandom 0.2.17",
+ "zeroize",
+]
+
+[[package]]
 name = "fastrand"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1928,6 +1950,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
+name = "libm"
+version = "0.2.16"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
+
+[[package]]
 name = "libredox"
 version = "0.1.25"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2035,13 +2063,15 @@ dependencies = [
 
 [[package]]
 name = "majik-signature"
-version = "1.6.0"
-source = "git+https://github.com/Majikah/majik-signature-rs?rev=c3e795894957f1fed0553f5e77ed69edca095b5b#c3e795894957f1fed0553f5e77ed69edca095b5b"
+version = "2.2.0"
+source = "git+https://github.com/Majikah/majik-signature-rs?rev=7e63185e1505ddd7261b57215a7e3cd734bb0330#7e63185e1505ddd7261b57215a7e3cd734bb0330"
 dependencies = [
  "base64 0.23.1",
  "ciborium",
  "ed25519-dalek",
+ "falcon-rs 0.4.0",
  "fips204",
+ "fips205",
  "getrandom 0.4.4",
  "hex",
  "image",
