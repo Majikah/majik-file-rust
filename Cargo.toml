@@ -28,7 +28,7 @@ aes-gcm = { version = "0.11.1", features = ["zeroize"] }
 getrandom = "0.4.4"
 hkdf = "0.13.0"
 majik-key = "1.4.0"
-majik-signature = { git = "https://github.com/Majikah/majik-signature-rs", rev = "7e63185e1505ddd7261b57215a7e3cd734bb0330", default-features = false }
+majik-signature = "2.2.0"
 # SHA-256 — replaces @stablelib/sha256
 sha2 = "0.11.3"
 # Pure-Rust zstd (all 22 levels) — replaces @bokuweb/zstd-wasm
