@@ -940,7 +940,23 @@ fn decrypt_inner<R: Read>(
             )?;
             output[..count].zeroize();
         }
-        let (record_reader, _frame_decoder) = decoder.into_parts();
+        let (mut record_reader, _frame_decoder) = decoder.into_parts();
+        let mut trailing_transformed = [0_u8; 1];
+        match record_reader.read(&mut trailing_transformed) {
+            Ok(0) => {}
+            Ok(_) => {
+                return Err(format_error(
+                    "transformed bytes follow the single authenticated Zstandard frame",
+                ));
+            }
+            Err(error) => {
+                return Err(file_error_from_io(
+                    error,
+                    MajikFileErrorCode::DecryptionFailed,
+                    "MJKB V4 stream final-manifest validation failed",
+                ));
+            }
+        }
         record_reader
     } else {
         let mut record_reader = record_reader;
