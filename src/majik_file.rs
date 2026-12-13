@@ -33,11 +33,11 @@ use crate::core::crypto::zeroize::Zeroizing;
 use crate::core::error::{MajikFileError, Result};
 use crate::core::mjkb_codec::{decode_mjkb, encode_mjkb, MJKB_MAGIC};
 use crate::core::streaming::StreamingOptions;
-use crate::protocol::protocol_dispatcher::decrypt_mjkb_with_protocol;
 use crate::core::types::*;
 use crate::core::utils::*;
 use crate::core::validator::MajikFileValidator;
 use crate::encrypt_reader_to_writer;
+use crate::protocol::protocol_dispatcher::decrypt_mjkb_with_protocol;
 
 /// MIME type used when exporting .mjkb bytes.
 pub const MJKB_MIME_TYPE: &str = "application/vnd.majikah.bundle";

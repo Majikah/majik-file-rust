@@ -1,14 +1,16 @@
 //! Exact MJKB V4 cryptographic transcript construction.
 //! These helpers construct protocol bytes and derive transcript keys.
 
-use crate::protocol::v4::header::{MJKB_V4_HEADER_BYTES, MJKB_V4_MAGIC};
 use crate::core::cbor::mjkb_v4_payload::MJKB_V4_FORMAT_VERSION;
-use crate::core::cbor::mjkb_v4_payload::{MJKB_V4_KEM_ID, MJKB_V4_SUITE_ID, MJKB_V4_WRAPPING_AEAD_ID};
+use crate::core::cbor::mjkb_v4_payload::{
+    MJKB_V4_KEM_ID, MJKB_V4_SUITE_ID, MJKB_V4_WRAPPING_AEAD_ID,
+};
+use crate::core::error::{MajikFileError, Result};
+use crate::protocol::v4::header::{MJKB_V4_HEADER_BYTES, MJKB_V4_MAGIC};
 use crate::protocol::v4::record_framing::{
     MJKB_V4_GCM_TAG_BYTES, MJKB_V4_MAX_DATA_CIPHERTEXT_BYTES,
     MJKB_V4_MAX_MANIFEST_CIPHERTEXT_BYTES, MJKB_V4_MAX_RECORD_COUNTER,
 };
-use crate::core::error::{MajikFileError, Result};
 use sha2::{Digest, Sha256};
 
 const KEM_FINGERPRINT_DOMAIN: &[u8] = b"MajikFile/MJKB/V4/KEM-PUBLIC-KEY/v1";

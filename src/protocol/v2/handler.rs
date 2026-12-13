@@ -1,5 +1,5 @@
-use crate::core::mjkb_codec::decode_mjkb;
 use crate::core::error::Result;
+use crate::core::mjkb_codec::decode_mjkb;
 use crate::core::types::DecodedMjkb;
 use crate::protocol::legacy::decrypt::decrypt_legacy_whole_buffer;
 use crate::protocol::protocol_handler::{

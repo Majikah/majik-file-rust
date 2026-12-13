@@ -2,7 +2,9 @@
 
 use std::collections::HashSet;
 
-use super::deterministic_cbor::{decode_deterministic_cbor, encode_deterministic_cbor, CborLimits, CborValue};
+use super::deterministic_cbor::{
+    decode_deterministic_cbor, encode_deterministic_cbor, CborLimits, CborValue,
+};
 use crate::core::error::{MajikFileError, Result};
 
 pub const MJKB_V4_FORMAT_VERSION: u8 = 0x04;
@@ -319,8 +321,11 @@ impl MjkbV4Payload {
             let kem_key_fingerprint =
                 expect_bytes(required(&map, 3, &label)?, "kemKeyFingerprint")?;
             let encapsulation = expect_bytes(required(&map, 4, &label)?, "encapsulation")?;
-            let wrapping_map =
-                expect_map(required(&map, 5, &label)?.clone(), &[0, 1, 2], "recipient wrapper")?;
+            let wrapping_map = expect_map(
+                required(&map, 5, &label)?.clone(),
+                &[0, 1, 2],
+                "recipient wrapper",
+            )?;
             let algorithm = expect_text(
                 required(&wrapping_map, 0, "recipient wrapper")?,
                 "wrapping algorithm",

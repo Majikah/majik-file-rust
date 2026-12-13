@@ -7,7 +7,7 @@ use crate::core::crypto::zeroize::Zeroizing;
 use crate::core::error::{MajikFileError, Result};
 use crate::core::mjkb_codec::resolve_aes_key_from_payload;
 use crate::core::types::{
-    DecodedMjkb, DecryptCompressionOptions, MajikFileDecryptIdentity, CompressionCodec,
+    CompressionCodec, DecodedMjkb, DecryptCompressionOptions, MajikFileDecryptIdentity,
 };
 use crate::core::utils::should_compress_mime;
 use crate::protocol::protocol_handler::ProtocolDecryptResult;
@@ -39,12 +39,13 @@ pub fn decrypt_legacy_whole_buffer(
         identity.fingerprint,
         identity.ml_kem_secret_key,
     )?;
-    let decrypted = aes_gcm_decrypt(&aes_key, &decoded.iv, &decoded.ciphertext)?.ok_or_else(|| {
-        MajikFileError::decryption_failed(
-            "Decryption failed — wrong key or corrupted .mjkb file",
-            None,
-        )
-    })?;
+    let decrypted =
+        aes_gcm_decrypt(&aes_key, &decoded.iv, &decoded.ciphertext)?.ok_or_else(|| {
+            MajikFileError::decryption_failed(
+                "Decryption failed — wrong key or corrupted .mjkb file",
+                None,
+            )
+        })?;
     drop(aes_key);
 
     let should_decompress = decoded

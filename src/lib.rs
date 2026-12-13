@@ -25,5 +25,5 @@ pub use crate::core::types::*;
 pub use crate::core::utils::*;
 pub use crate::core::validator::*;
 pub use crate::majik_file::*;
-pub use crate::protocol::*;
 pub use crate::protocol::v4::*;
+pub use crate::protocol::*;

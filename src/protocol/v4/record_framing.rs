@@ -41,16 +41,25 @@ fn format_error(message: impl Into<String>) -> MajikFileError {
     MajikFileError::format_error(message.into())
 }
 
-fn validate_record(record_type: MjkbV4RecordType, counter: u64, ciphertext_length: u32) -> Result<()> {
+fn validate_record(
+    record_type: MjkbV4RecordType,
+    counter: u64,
+    ciphertext_length: u32,
+) -> Result<()> {
     if counter > MJKB_V4_MAX_RECORD_COUNTER {
         return Err(format_error("record counter exceeds the MJKB V4 maximum"));
     }
     let (minimum, maximum) = match record_type {
         MjkbV4RecordType::Data => {
             if counter == MJKB_V4_MAX_RECORD_COUNTER {
-                return Err(format_error("data record cannot use the reserved final-manifest counter"));
+                return Err(format_error(
+                    "data record cannot use the reserved final-manifest counter",
+                ));
             }
-            (MJKB_V4_GCM_TAG_BYTES as u32 + 1, MJKB_V4_MAX_DATA_CIPHERTEXT_BYTES)
+            (
+                MJKB_V4_GCM_TAG_BYTES as u32 + 1,
+                MJKB_V4_MAX_DATA_CIPHERTEXT_BYTES,
+            )
         }
         MjkbV4RecordType::Manifest => (
             MJKB_V4_GCM_TAG_BYTES as u32 + 1,
@@ -91,9 +100,14 @@ pub fn parse_mjkb_v4_record_header(bytes: &[u8]) -> Result<MjkbV4RecordHeader> {
         _ => return Err(format_error("unknown MJKB V4 record type")),
     };
     let counter = u64::from_be_bytes(bytes[1..9].try_into().expect("fixed counter length"));
-    let ciphertext_length = u32::from_be_bytes(bytes[9..13].try_into().expect("fixed length field"));
+    let ciphertext_length =
+        u32::from_be_bytes(bytes[9..13].try_into().expect("fixed length field"));
     validate_record(record_type, counter, ciphertext_length)?;
-    Ok(MjkbV4RecordHeader { record_type, counter, ciphertext_length })
+    Ok(MjkbV4RecordHeader {
+        record_type,
+        counter,
+        ciphertext_length,
+    })
 }
 
 pub fn encode_mjkb_v4_record(
@@ -122,7 +136,9 @@ pub fn decode_mjkb_v4_record(bytes: &[u8]) -> Result<MjkbV4Record> {
         return Err(format_error("truncated record ciphertext"));
     }
     if bytes.len() > expected {
-        return Err(format_error("record contains trailing bytes after its ciphertext"));
+        return Err(format_error(
+            "record contains trailing bytes after its ciphertext",
+        ));
     }
     Ok(MjkbV4Record {
         header,
@@ -145,8 +161,13 @@ impl MjkbV4RecordSequenceValidator {
         }
         validate_record(header.record_type, header.counter, header.ciphertext_length)?;
         if header.record_type == MjkbV4RecordType::Data {
-            if self.previous_data_plaintext_length.is_some_and(|length| length != MJKB_V4_CHUNK_SIZE_BYTES) {
-                return Err(format_error("every non-final data chunk must decrypt to exactly 1 MiB"));
+            if self
+                .previous_data_plaintext_length
+                .is_some_and(|length| length != MJKB_V4_CHUNK_SIZE_BYTES)
+            {
+                return Err(format_error(
+                    "every non-final data chunk must decrypt to exactly 1 MiB",
+                ));
             }
             if header.counter != self.data_chunk_count {
                 return Err(format_error(format!(
@@ -158,7 +179,8 @@ impl MjkbV4RecordSequenceValidator {
                 return Err(format_error("data chunk count exceeds the MJKB V4 maximum"));
             }
             self.data_chunk_count += 1;
-            self.previous_data_plaintext_length = Some(header.ciphertext_length - MJKB_V4_GCM_TAG_BYTES as u32);
+            self.previous_data_plaintext_length =
+                Some(header.ciphertext_length - MJKB_V4_GCM_TAG_BYTES as u32);
             return Ok(());
         }
         if header.counter != self.data_chunk_count {
@@ -177,7 +199,9 @@ impl MjkbV4RecordSequenceValidator {
             return Err(format_error("record sequence has already been finalized"));
         }
         if !self.manifest_seen {
-            return Err(format_error("EOF reached before the mandatory final manifest"));
+            return Err(format_error(
+                "EOF reached before the mandatory final manifest",
+            ));
         }
         self.finished = true;
         Ok(MjkbV4RecordSequenceSummary {

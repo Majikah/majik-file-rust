@@ -16,8 +16,8 @@ pub mod v4;
 
 pub use protocol_dispatcher::{
     decrypt_mjkb_with_protocol, inspect_mjkb_with_protocol, parse_mjkb_with_protocol,
-    MjkbContainerVersion, MjkbDistributionMode, MjkbInspectionRecipient,
-    MjkbInspectionResult, MjkbPayloadEncoding, ParsedMjkbProtocol,
+    MjkbContainerVersion, MjkbDistributionMode, MjkbInspectionRecipient, MjkbInspectionResult,
+    MjkbPayloadEncoding, ParsedMjkbProtocol,
 };
 pub use protocol_handler::{
     MjkbProtocolVersion, ProtocolDecryptContext, ProtocolDecryptResult, ProtocolHandler,

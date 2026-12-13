@@ -7,7 +7,7 @@ use crate::core::crypto::constants::{
     MJKB_VERSION, MJKB_VERSION_LEGACY, MJKB_VERSION_STREAMING, MJKB_VERSION_V4,
 };
 use crate::core::error::{MajikFileError, Result};
-use crate::core::mjkb_codec::{decode_mjkb, MJKB_MAGIC};
+use crate::core::mjkb_codec::MJKB_MAGIC;
 use crate::core::types::{
     AnyMjkbPayload, DecodedMjkb, DecryptCompressionOptions, MajikFileDecryptIdentity,
     MjkbPayloadV1, MjkbPayloadV2, MjkbPayloadV3,

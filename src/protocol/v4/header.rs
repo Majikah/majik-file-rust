@@ -1,6 +1,8 @@
 //! Fixed 21-byte MJKB V4 header and CBOR metadata block.
 
-use crate::core::cbor::mjkb_v4_payload::{MjkbV4Payload, MJKB_V4_FORMAT_VERSION, MJKB_V4_MAX_PAYLOAD_BYTES};
+use crate::core::cbor::mjkb_v4_payload::{
+    MjkbV4Payload, MJKB_V4_FORMAT_VERSION, MJKB_V4_MAX_PAYLOAD_BYTES,
+};
 use crate::core::crypto::transcripts::mjkb_v4::compute_mjkb_v4_metadata_digest;
 use crate::core::error::{MajikFileError, Result};
 

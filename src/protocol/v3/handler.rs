@@ -31,12 +31,8 @@ impl ProtocolHandler for MjkbV3ProtocolHandler {
         let mut reader = Cursor::new(context.binary);
         let mut plaintext = Vec::new();
         let mut options = StreamingOptions::default();
-        let streamed = decrypt_reader_to_writer(
-            &mut reader,
-            &mut plaintext,
-            *context.identity,
-            &mut options,
-        )?;
+        let streamed =
+            decrypt_reader_to_writer(&mut reader, &mut plaintext, *context.identity, &mut options)?;
         Ok(ProtocolDecryptResult {
             bytes: plaintext,
             payload: AnyMjkbPayload::V3(streamed.payload),

@@ -1,6 +1,6 @@
+use super::protocol_handler::MjkbProtocolVersion;
 use crate::core::error::{MajikFileError, Result};
 use crate::core::types::DecodedMjkb;
-use super::protocol_handler::MjkbProtocolVersion;
 
 /// Ensure the selected version handler received exactly the version it owns.
 pub fn assert_protocol_version(
