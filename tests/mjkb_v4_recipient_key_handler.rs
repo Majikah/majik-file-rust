@@ -5,8 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use majik_file::core::cbor::mjkb_v4_payload::{
     MjkbV4DistributionMode, MjkbV4FileMetadata, MjkbV4Payload, MjkbV4StreamParameters,
-    MJKB_V4_CHUNK_SIZE_BYTES, MJKB_V4_MAX_RECIPIENTS, MJKB_V4_PAYLOAD_SCHEMA,
-    MJKB_V4_SUITE_ID,
+    MJKB_V4_CHUNK_SIZE_BYTES, MJKB_V4_MAX_RECIPIENTS, MJKB_V4_PAYLOAD_SCHEMA, MJKB_V4_SUITE_ID,
 };
 use majik_file::core::error::MajikFileErrorCode;
 use majik_file::core::types::{MajikFileEncryptionIdentity, MajikFileIdentity, MajikFileRecipient};
