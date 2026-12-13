@@ -44,7 +44,7 @@ fn load_identity(path: &Path) -> MajikFileIdentity {
         serde_json::from_slice(&bytes).expect("parse TypeScript-generated identity JSON");
     bytes.fill(0);
     let ml_kem_public_key = BASE64
-        .decode(serialized.ml_kem_public_key)
+        .decode(&serialized.ml_kem_public_key)
         .expect("decode ML-KEM public key");
     let ml_kem_secret_key = BASE64
         .decode(&serialized.ml_kem_secret_key)
