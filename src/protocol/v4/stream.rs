@@ -980,16 +980,7 @@ fn decrypt_inner<R: Read>(
                 break;
             }
             let transformed = record_reader.transformed_stream_bytes;
-            stage_plaintext(
-                &output[..count],
-                &mut original_bytes,
-                expected_original_size,
-                options.max_bytes,
-                options.max_expansion_ratio,
-                transformed,
-                &mut hasher,
-                staging,
-            )?;
+            plaintext_stager.stage(&output[..count], transformed)?;
             output[..count].zeroize();
         }
         record_reader
