@@ -317,14 +317,14 @@ fn requires_the_schema_recipient_limit_to_include_the_owner() {
 }
 
 #[test]
-fn zeroizes_transient_random_source_buffers_after_copying_them() {
+fn uses_supplied_random_source_bytes_in_order() {
     let owner = make_identity("random-source");
     let values = Arc::new(Mutex::new(0_u8));
     let test_values = Arc::clone(&values);
     let random_bytes: MjkbV4RandomBytes = Arc::new(move |length| {
         let mut next = test_values.lock().unwrap();
         let value = *next;
-        *next = next.wrapping_add(1);
+        *next = (*next).wrapping_add(1);
         Ok(vec![value; length])
     });
     let test_handler = MjkbV4RecipientKeyHandler::with_options(MjkbV4RecipientKeyHandlerOptions {
@@ -345,7 +345,7 @@ fn zeroizes_transient_random_source_buffers_after_copying_them() {
 }
 
 #[test]
-fn rejects_invalid_csprng_output_and_zeroizes_the_returned_allocation() {
+fn rejects_invalid_csprng_output() {
     let random_bytes: MjkbV4RandomBytes =
         Arc::new(|length| Ok(vec![0x77; length.saturating_sub(1)]));
     let test_handler = MjkbV4RecipientKeyHandler::with_options(MjkbV4RecipientKeyHandlerOptions {

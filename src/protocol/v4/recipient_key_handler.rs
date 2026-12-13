@@ -218,15 +218,9 @@ impl<'a> From<&'a MajikFileIdentity> for MjkbV4DecryptIdentity<'a> {
 
 /// Injectable CSPRNG adapter. The handler copies and zeroizes every returned
 /// allocation, including test/platform-provided byte buffers.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct MjkbV4RecipientKeyHandlerOptions {
     pub random_bytes: Option<MjkbV4RandomBytes>,
-}
-
-impl Default for MjkbV4RecipientKeyHandlerOptions {
-    fn default() -> Self {
-        Self { random_bytes: None }
-    }
 }
 
 #[derive(Debug)]
