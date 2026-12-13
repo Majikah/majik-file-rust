@@ -7,7 +7,6 @@
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::ffi::OsString;
 use std::process::{Command, Output};
 
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -40,15 +39,19 @@ fn required_env(name: &str) -> PathBuf {
 }
 
 fn load_identity(path: &Path) -> MajikFileIdentity {
-    let bytes = fs::read(path).expect("read TypeScript-generated identity JSON");
-    let serialized: InteropIdentityFile =
+    let mut bytes = fs::read(path).expect("read TypeScript-generated identity JSON");
+    let mut serialized: InteropIdentityFile =
         serde_json::from_slice(&bytes).expect("parse TypeScript-generated identity JSON");
+    bytes.fill(0);
     let ml_kem_public_key = BASE64
         .decode(serialized.ml_kem_public_key)
         .expect("decode ML-KEM public key");
     let ml_kem_secret_key = BASE64
-        .decode(serialized.ml_kem_secret_key)
+        .decode(&serialized.ml_kem_secret_key)
         .expect("decode ML-KEM secret key");
+    use majik_file::core::crypto::zeroize::Zeroize;
+    serialized.ml_kem_public_key.zeroize();
+    serialized.ml_kem_secret_key.zeroize();
 
     MajikFileIdentity {
         public_key: serialized.public_key,
@@ -67,7 +70,7 @@ fn invoke_ts_cli(cli: &Path, passphrase: &str, args: &[String]) -> Output {
         .expect("launch the TypeScript mjkb CLI");
     assert!(
         output.status.success(),
-        "TypeScript CLI failed (status: {:?})\\nstdout:\\n{}\\nstderr:\\n{}",
+        "TypeScript CLI failed (status: {:?})\nstdout:\n{}\nstderr:\n{}",
         output.status.code(),
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr),
