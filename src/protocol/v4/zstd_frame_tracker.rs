@@ -188,7 +188,6 @@ impl MjkbV4ZstdFrameTracker {
     }
 
     fn parse_header_rest(&mut self) -> Result<()> {
-        let mut cursor = 0;
         let window_bytes = if self.single_segment {
             let stored_size = read_little_endian(
                 &self.pending[..self.content_size_length],
@@ -199,8 +198,7 @@ impl MjkbV4ZstdFrameTracker {
                 stored_size
             }
         } else {
-            let descriptor = self.pending[cursor];
-            cursor += 1;
+            let descriptor = self.pending[0];
             let window_log = 10_u32 + u32::from(descriptor >> 3);
             let window_base = 1_u64 << window_log;
             let window_add =
