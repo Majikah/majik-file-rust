@@ -165,6 +165,13 @@ fn round_trips_empty_uncompressed_files_with_manifest_only() {
 }
 
 #[test]
+fn round_trips_empty_compressed_files_with_a_nonempty_zstandard_frame() {
+    let (container, chunk_count) = round_trip(&[], true);
+    assert!(chunk_count >= 1);
+    assert!(!container.is_empty());
+}
+
+#[test]
 fn rejects_tampered_data_without_committing_staged_plaintext() {
     let owner = make_identity("stream-tamper");
     let plaintext = vec![0x7c; 128 * 1024];
