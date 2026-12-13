@@ -37,9 +37,8 @@ pub use record_framing::{
 };
 
 pub use stream::{
-    decrypt_mjkb_v4_container_stream, encrypt_mjkb_v4_container_stream,
-    MjkbV4DecryptOptions, MjkbV4DecryptionResult, MjkbV4StagingSink, MjkbV4StreamOptions,
-    MjkbV4StreamResult,
+    decrypt_mjkb_v4_container_stream, encrypt_mjkb_v4_container_stream, MjkbV4DecryptOptions,
+    MjkbV4DecryptionResult, MjkbV4StagingSink, MjkbV4StreamOptions, MjkbV4StreamResult,
 };
 pub use zstd_frame_tracker::MjkbV4ZstdFrameTracker;
 
