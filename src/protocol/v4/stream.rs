@@ -816,46 +816,58 @@ impl<R: Read> Read for MjkbV4RecordReader<R> {
     }
 }
 
-fn stage_plaintext(
-    bytes: &[u8],
-    original_bytes: &mut u64,
+struct MjkbV4PlaintextStager<'a> {
+    original_bytes: u64,
     expected_original_size: u64,
     max_bytes: Option<u64>,
     max_expansion_ratio: Option<u64>,
-    transformed_stream_bytes: u64,
-    hasher: &mut Box<dyn IncrementalHasher>,
-    staging: &mut dyn MjkbV4StagingSink,
-) -> Result<()> {
-    if bytes.is_empty() {
-        return Ok(());
-    }
-    let next_original = original_bytes
-        .checked_add(
-            u64::try_from(bytes.len())
-                .map_err(|_| format_error("decrypted output slice exceeds u64"))?,
-        )
-        .ok_or_else(|| format_error("original plaintext size overflow"))?;
-    if max_bytes.is_some_and(|limit| next_original > limit) {
-        return Err(format_error("decrypted output exceeds maxBytes"));
-    }
-    if next_original > expected_original_size {
-        return Err(format_error(
-            "decompressed output exceeds the declared original size",
-        ));
-    }
-    if let Some(ratio) = max_expansion_ratio {
-        let allowed = u128::from(transformed_stream_bytes) * u128::from(ratio);
-        if u128::from(next_original) > allowed {
+    hasher: Box<dyn IncrementalHasher>,
+    staging: &'a mut dyn MjkbV4StagingSink,
+}
+
+impl MjkbV4PlaintextStager<'_> {
+    fn stage(&mut self, bytes: &[u8], transformed_stream_bytes: u64) -> Result<()> {
+        if bytes.is_empty() {
+            return Ok(());
+        }
+        let next_original = self
+            .original_bytes
+            .checked_add(
+                u64::try_from(bytes.len())
+                    .map_err(|_| format_error("decrypted output slice exceeds u64"))?,
+            )
+            .ok_or_else(|| format_error("original plaintext size overflow"))?;
+        if self.max_bytes.is_some_and(|limit| next_original > limit) {
+            return Err(format_error("decrypted output exceeds maxBytes"));
+        }
+        if next_original > self.expected_original_size {
             return Err(format_error(
-                "decompressed output exceeds maxExpansionRatio",
+                "decompressed output exceeds the declared original size",
             ));
         }
+        if let Some(ratio) = self.max_expansion_ratio {
+            let allowed = u128::from(transformed_stream_bytes) * u128::from(ratio);
+            if u128::from(next_original) > allowed {
+                return Err(format_error(
+                    "decompressed output exceeds maxExpansionRatio",
+                ));
+            }
+        }
+
+        self.hasher.update(bytes);
+        self.staging.write(bytes)?;
+        self.original_bytes = next_original;
+        Ok(())
     }
 
-    hasher.update(bytes);
-    staging.write(bytes)?;
-    *original_bytes = next_original;
-    Ok(())
+    fn finish_digest(self) -> Result<[u8; 32]> {
+        self.hasher.digest().try_into().map_err(|_| {
+            MajikFileError::decryption_failed(
+                "MJKB V4 SHA-256 handler returned an invalid digest length",
+                None,
+            )
+        })
+    }
 }
 
 fn decrypt_inner<R: Read>(
@@ -892,8 +904,14 @@ fn decrypt_inner<R: Read>(
         ));
     }
     let max_zstd_window_bytes = validate_window_limit(options.max_zstd_window_bytes)?;
-    let mut hasher = crypto.hash.create();
-    let mut original_bytes = 0_u64;
+    let mut plaintext_stager = MjkbV4PlaintextStager {
+        original_bytes: 0,
+        expected_original_size,
+        max_bytes: options.max_bytes,
+        max_expansion_ratio: options.max_expansion_ratio,
+        hasher: crypto.hash.create(),
+        staging,
+    };
 
     let record_reader = MjkbV4RecordReader::new(
         source,
@@ -926,16 +944,7 @@ fn decrypt_inner<R: Read>(
                 break;
             }
             let transformed = decoder.get_ref().transformed_stream_bytes;
-            stage_plaintext(
-                &output[..count],
-                &mut original_bytes,
-                expected_original_size,
-                options.max_bytes,
-                options.max_expansion_ratio,
-                transformed,
-                &mut hasher,
-                staging,
-            )?;
+            plaintext_stager.stage(&output[..count], transformed)?;
             output[..count].zeroize();
         }
         let (mut record_reader, _frame_decoder) = decoder.into_parts();
@@ -988,6 +997,7 @@ fn decrypt_inner<R: Read>(
 
     let manifest = record_reader.manifest()?;
     let sequence_summary = record_reader.sequence_summary()?;
+    let original_bytes = plaintext_stager.original_bytes;
     if manifest.chunk_count != sequence_summary.data_chunk_count
         || manifest.chunk_count != record_reader.data_chunk_count
         || manifest.original_size != original_bytes
@@ -1002,12 +1012,7 @@ fn decrypt_inner<R: Read>(
         ));
     }
 
-    let content_digest: [u8; 32] = hasher.digest().try_into().map_err(|_| {
-        MajikFileError::decryption_failed(
-            "MJKB V4 SHA-256 handler returned an invalid digest length",
-            None,
-        )
-    })?;
+    let content_digest = plaintext_stager.finish_digest()?;
     let digest_difference = content_digest
         .iter()
         .zip(manifest.plaintext_digest.iter())
