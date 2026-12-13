@@ -1,6 +1,6 @@
 //! Encrypted MJKB V4 final-manifest plaintext codec.
 
-use super::cbor::{decode_deterministic_cbor, encode_deterministic_cbor, CborLimits, CborValue};
+use crate::core::cbor::deterministic_cbor::{decode_deterministic_cbor, encode_deterministic_cbor, CborLimits, CborValue};
 use crate::core::error::{MajikFileError, Result};
 
 pub const MJKB_V4_MANIFEST_SCHEMA: u64 = 1;

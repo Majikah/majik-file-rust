@@ -1,9 +1,10 @@
 //! Exact MJKB V4 cryptographic transcript construction.
 //! These helpers construct protocol bytes and derive transcript keys.
 
-use super::header::{MJKB_V4_FORMAT_VERSION, MJKB_V4_HEADER_BYTES, MJKB_V4_MAGIC};
-use super::payload::{MJKB_V4_KEM_ID, MJKB_V4_SUITE_ID, MJKB_V4_WRAPPING_AEAD_ID};
-use super::record::{
+use crate::protocol::v4::header::{MJKB_V4_HEADER_BYTES, MJKB_V4_MAGIC};
+use crate::core::cbor::mjkb_v4_payload::MJKB_V4_FORMAT_VERSION;
+use crate::core::cbor::mjkb_v4_payload::{MJKB_V4_KEM_ID, MJKB_V4_SUITE_ID, MJKB_V4_WRAPPING_AEAD_ID};
+use crate::protocol::v4::record_framing::{
     MJKB_V4_GCM_TAG_BYTES, MJKB_V4_MAX_DATA_CIPHERTEXT_BYTES,
     MJKB_V4_MAX_MANIFEST_CIPHERTEXT_BYTES, MJKB_V4_MAX_RECORD_COUNTER,
 };

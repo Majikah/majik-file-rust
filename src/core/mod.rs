@@ -1,3 +1,4 @@
+pub mod cbor;
 pub mod compressor;
 pub mod crypto;
 pub mod error;

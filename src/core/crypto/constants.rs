@@ -20,7 +20,6 @@ pub const MJKB_VERSION_LEGACY: u8 = 0x01;
 pub const MJKB_VERSION_STREAMING: u8 = 0x03;
 /// MJKB v4 deterministic-CBOR metadata and authenticated chunked stream.
 pub const MJKB_VERSION_V4: u8 = 0x04;
-pub const MJKB_V4_MAX_PAYLOAD_BYTES: usize = 4_194_304;
 
 /// V1-V3 reader versions currently integrated in the public facade.
 pub const MJKB_SUPPORTED_VERSIONS: [u8; 3] =

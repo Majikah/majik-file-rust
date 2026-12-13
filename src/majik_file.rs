@@ -27,12 +27,13 @@ use jiff::Timestamp;
 use crate::core::compressor::majik_compressor::{CompressionLevel, MajikCompressor, ZSTD_CODEC};
 use crate::core::crypto::constants::*;
 use crate::core::crypto::crypto_provider::{
-    aes_gcm_decrypt, aes_gcm_encrypt, generate_random_bytes, ml_kem_encapsulate,
+    aes_gcm_encrypt, generate_random_bytes, ml_kem_encapsulate,
 };
 use crate::core::crypto::zeroize::Zeroizing;
 use crate::core::error::{MajikFileError, Result};
-use crate::core::mjkb_codec::{decode_mjkb, encode_mjkb, resolve_aes_key_from_payload, MJKB_MAGIC};
-use crate::core::streaming::{decrypt_reader_to_writer, StreamingOptions};
+use crate::core::mjkb_codec::{decode_mjkb, encode_mjkb, MJKB_MAGIC};
+use crate::core::streaming::StreamingOptions;
+use crate::protocol::protocol_dispatcher::decrypt_mjkb_with_protocol;
 use crate::core::types::*;
 use crate::core::utils::*;
 use crate::core::validator::MajikFileValidator;
@@ -629,24 +630,9 @@ impl MajikFile {
 
     // ── Decrypt ────────────────────────────────────────────────────────────
 
-    fn resolve_decompression_codec<'a>(
-        alg: &str,
-        options: &'a DecryptCompressionOptions,
-    ) -> Result<&'a dyn CompressionCodec> {
-        if alg == COMPRESSION_SUITE.alg {
-            return Ok(&ZSTD_CODEC);
-        }
-        options
-            .compressors
-            .iter()
-            .find(|c| c.alg() == alg)
-            .map(|c| c.as_ref())
-            .ok_or_else(|| MajikFileError::unsupported_compression_alg(alg))
-    }
-
-    /// Decode → recover AES key → authenticate+decrypt → decompress using `z`
-    /// (v2) or the mime fallback (v1). Keys and the compressed intermediate
-    /// are wiped on drop. ML-KEM never fails on a wrong key; AES-GCM auth does.
+    /// Dispatch to the one reader selected by the declared MJKB version.
+    /// The selected protocol handler owns parsing, key recovery,
+    /// authentication and decompression. No version fallback is permitted.
     fn decrypt_core(
         source: &[u8],
         identity: &MajikFileDecryptIdentity<'_>,
@@ -658,52 +644,8 @@ impl MajikFile {
         )?;
 
         let raw = Self::strip_mjks_trailer(source);
-
-        // V3 uses independently authenticated chunk records. Keep the v1/v2
-        // one-shot path below byte-for-byte unchanged.
-        if raw.get(4) == Some(&MJKB_VERSION_STREAMING) {
-            let mut cursor = Cursor::new(raw);
-            let mut plaintext = Vec::new();
-            let mut streaming_options = StreamingOptions::default();
-            let streamed = decrypt_reader_to_writer(
-                &mut cursor,
-                &mut plaintext,
-                *identity,
-                &mut streaming_options,
-            )?;
-            return Ok((plaintext, AnyMjkbPayload::V3(streamed.payload)));
-        }
-
-        let decoded = decode_mjkb(raw)?;
-
-        let aes_key = resolve_aes_key_from_payload(
-            &decoded.payload,
-            identity.fingerprint,
-            identity.ml_kem_secret_key,
-        )?;
-        let decrypted =
-            aes_gcm_decrypt(&aes_key, &decoded.iv, &decoded.ciphertext)?.ok_or_else(|| {
-                MajikFileError::decryption_failed(
-                    "Decryption failed — wrong key or corrupted .mjkb file",
-                    None,
-                )
-            })?;
-        drop(aes_key);
-
-        let payload = decoded.payload;
-        let should_decompress = payload
-            .z()
-            .unwrap_or_else(|| should_compress_mime(payload.m()));
-
-        let bytes = if should_decompress {
-            let alg = payload.ca().unwrap_or(COMPRESSION_SUITE.alg);
-            let codec = Self::resolve_decompression_codec(alg, options)?;
-            let compressed = Zeroizing::new(decrypted);
-            codec.decompress(&compressed)? // `compressed` wiped when dropped
-        } else {
-            decrypted
-        };
-        Ok((bytes, payload))
+        let result = decrypt_mjkb_with_protocol(raw, identity, options)?;
+        Ok((result.bytes, result.payload))
     }
 
     pub fn decrypt<'a>(

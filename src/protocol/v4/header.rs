@@ -1,7 +1,7 @@
 //! Fixed 21-byte MJKB V4 header and CBOR metadata block.
 
-use super::payload::{MjkbV4Payload, MJKB_V4_FORMAT_VERSION, MJKB_V4_MAX_PAYLOAD_BYTES};
-use super::transcript::compute_metadata_digest;
+use crate::core::cbor::mjkb_v4_payload::{MjkbV4Payload, MJKB_V4_FORMAT_VERSION, MJKB_V4_MAX_PAYLOAD_BYTES};
+use crate::core::crypto::transcripts::mjkb_v4::compute_mjkb_v4_metadata_digest;
 use crate::core::error::{MajikFileError, Result};
 
 pub const MJKB_V4_MAGIC: [u8; 4] = *b"MJKB";
@@ -88,7 +88,7 @@ pub fn encode_mjkb_v4_metadata(
     let payload_bytes = payload.encode()?;
     let header_bytes = encode_mjkb_v4_header(nonce_base, payload_bytes.len())?;
     let header = parse_mjkb_v4_header(&header_bytes)?;
-    let metadata_digest = compute_metadata_digest(&header_bytes, &payload_bytes)?;
+    let metadata_digest = compute_mjkb_v4_metadata_digest(&header_bytes, &payload_bytes)?;
     let mut bytes = Vec::with_capacity(header_bytes.len() + payload_bytes.len());
     bytes.extend_from_slice(&header_bytes);
     bytes.extend_from_slice(&payload_bytes);
