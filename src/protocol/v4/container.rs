@@ -7,27 +7,25 @@
 
 use std::io::{Cursor, Read, Write};
 
+use crate::core::cbor::mjkb_v4_payload::{
+    MjkbV4DistributionMode, MjkbV4FileMetadata, MjkbV4Payload, MjkbV4StreamParameters,
+    MJKB_V4_CHUNK_SIZE_BYTES, MJKB_V4_FORMAT_VERSION, MJKB_V4_PAYLOAD_SCHEMA, MJKB_V4_SUITE_ID,
+};
 use crate::core::crypto::crypto_provider::generate_random_bytes;
 use crate::core::crypto::zeroize::Zeroizing;
 use crate::core::error::{MajikFileError, Result};
 use crate::core::types::{MajikFileEncryptionIdentity, MajikFileRecipient};
-use crate::core::cbor::mjkb_v4_payload::{
-    MjkbV4DistributionMode, MjkbV4FileMetadata, MjkbV4Payload,
-    MjkbV4StreamParameters, MJKB_V4_CHUNK_SIZE_BYTES,
-    MJKB_V4_FORMAT_VERSION, MJKB_V4_PAYLOAD_SCHEMA, MJKB_V4_SUITE_ID,
-};
 use crate::protocol::v4::header::{
-    encode_mjkb_v4_metadata, parse_mjkb_v4_header, parse_mjkb_v4_metadata,
-    MjkbV4EncodedMetadata, MjkbV4ParsedMetadata, MJKB_V4_HEADER_BYTES,
+    encode_mjkb_v4_metadata, parse_mjkb_v4_header, parse_mjkb_v4_metadata, MjkbV4EncodedMetadata,
+    MjkbV4ParsedMetadata, MJKB_V4_HEADER_BYTES,
 };
 use crate::protocol::v4::recipient_key_handler::{
     MjkbV4DecryptIdentity, MjkbV4RecipientIdentity, MjkbV4RecipientKeyEnvelope,
     MjkbV4RecipientKeyHandler,
 };
 use crate::protocol::v4::stream::{
-    decrypt_mjkb_v4_container_stream, encrypt_mjkb_v4_container_stream,
-    MjkbV4DecryptOptions, MjkbV4DecryptionResult, MjkbV4StagingSink,
-    MjkbV4StreamOptions, MjkbV4StreamResult,
+    decrypt_mjkb_v4_container_stream, encrypt_mjkb_v4_container_stream, MjkbV4DecryptOptions,
+    MjkbV4DecryptionResult, MjkbV4StagingSink, MjkbV4StreamOptions, MjkbV4StreamResult,
 };
 
 /// Public input for a shared-mode V4 container.
@@ -173,9 +171,8 @@ pub fn encrypt_mjkb_v4_per_recipient_container<R: Read, W: Write>(
     options: MjkbV4ContainerEncryptOptions,
 ) -> Result<MjkbV4ContainerEncryptionResult> {
     let handler = MjkbV4RecipientKeyHandler::new()?;
-    let mut prepared = handler.prepare_per_recipient(MjkbV4RecipientIdentity::from(
-        input.recipient,
-    ))?;
+    let mut prepared =
+        handler.prepare_per_recipient(MjkbV4RecipientIdentity::from(input.recipient))?;
 
     let result = (|| {
         let nonce_base = Zeroizing::new(generate_random_bytes(12)?);
