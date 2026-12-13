@@ -287,7 +287,7 @@ fn rejects_duplicate_account_identities_and_duplicate_kem_public_keys_before_wra
     let duplicate_kem = MajikFileRecipient {
         fingerprint: "account:duplicate-kem".into(),
         public_key: "did:majik:duplicate-kem".into(),
-        ml_kem_public_key: owner.public_identity.ml_kem_public_key.clone(),
+        ml_kem_public_key: another.public_identity.ml_kem_public_key.clone(),
     };
     let duplicate_kem_error = handler
         .prepare_shared(&another.public_identity, [&duplicate_kem])
