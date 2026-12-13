@@ -137,7 +137,8 @@ fn round_trip(plaintext: &[u8], compression_applied: bool) -> (Vec<u8>, u64) {
 fn round_trips_uncompressed_multi_record_stream() {
     let mut plaintext = vec![0x5a; MJKB_V4_CHUNK_SIZE_BYTES as usize + 137];
     plaintext[0] = 0x11;
-    plaintext[plaintext.len() - 1] = 0x22;
+    let last = plaintext.len() - 1;
+    plaintext[last] = 0x22;
     let (container, chunk_count) = round_trip(&plaintext, false);
     assert_eq!(chunk_count, 2);
     assert!(!container.is_empty());
