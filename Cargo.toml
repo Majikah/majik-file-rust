@@ -22,12 +22,12 @@ tauri = ["dep:tauri"]
 # AES-256-GCM (RustCrypto) — replaces @stablelib/aes + @stablelib/gcm
 aes-gcm = { version = "0.11.1", features = ["zeroize"] }
 
-# ML-KEM-768 — replaces @noble/post-quantum. This stable release uses the
-# 2400-byte expanded secret-key encoding shared with the TypeScript SDK.
+# KEM identity and ML-KEM primitives are delegated to Majik Key.
+# Hash values and the hash registry are delegated to Majik Signature.
 getrandom = "0.4.4"
 hkdf = "0.13.0"
-majik-key = "1.2.0"
-majik-signature = { git = "https://github.com/Majikah/majik-signature-rs", rev = "c3e795894957f1fed0553f5e77ed69edca095b5b", default-features = false }
+majik-key = "1.4.0"
+majik-signature = { git = "https://github.com/Majikah/majik-signature-rs", rev = "7e63185e1505ddd7261b57215a7e3cd734bb0330", default-features = false }
 # SHA-256 — replaces @stablelib/sha256
 sha2 = "0.11.3"
 # Pure-Rust zstd (all 22 levels) — replaces @bokuweb/zstd-wasm
