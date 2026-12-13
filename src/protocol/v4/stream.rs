@@ -19,17 +19,15 @@ use crate::core::crypto::encryption::{
     DecryptionInput, EncryptionHandler, EncryptionInput, ENCRYPTION_HANDLER_REGISTRY,
 };
 use crate::core::crypto::hash::{HashAlgorithmId, HashHandlerRegistry, IncrementalHasher};
-use crate::core::crypto::suites::{
-    CRYPTO_SUITE_REGISTRY, MJKB_V4_CHUNKED_STREAM_PROFILE,
-};
+use crate::core::crypto::suites::{CRYPTO_SUITE_REGISTRY, MJKB_V4_CHUNKED_STREAM_PROFILE};
 use crate::core::crypto::transcripts::mjkb_v4::{
     build_mjkb_v4_chunk_aad, build_mjkb_v4_manifest_aad, derive_mjkb_v4_stream_nonce,
 };
 use crate::core::crypto::zeroize::{Zeroize, Zeroizing};
 use crate::core::error::{MajikFileError, MajikFileErrorCode, Result};
 use crate::protocol::v4::header::{
-    parse_mjkb_v4_header, parse_mjkb_v4_metadata, MjkbV4EncodedMetadata,
-    MjkbV4ParsedMetadata, MJKB_V4_HEADER_BYTES,
+    parse_mjkb_v4_header, parse_mjkb_v4_metadata, MjkbV4EncodedMetadata, MjkbV4ParsedMetadata,
+    MJKB_V4_HEADER_BYTES,
 };
 use crate::protocol::v4::manifest::MjkbV4Manifest;
 use crate::protocol::v4::record_framing::{
@@ -140,7 +138,9 @@ fn resolve_v4_crypto(payload: &MjkbV4Payload) -> Result<ResolvedCrypto> {
         .clone();
     let hash = HashHandlerRegistry::require(suite.hash);
     let sizes = encryption.sizes();
-    if sizes.nonce != 12 || sizes.tag != MJKB_V4_GCM_TAG_BYTES || hash.info().digest_length_bytes != 32
+    if sizes.nonce != 12
+        || sizes.tag != MJKB_V4_GCM_TAG_BYTES
+        || hash.info().digest_length_bytes != 32
     {
         return Err(MajikFileError::invalid_input(
             "MJKB V4 suite handler sizes do not match the frozen wire format",
@@ -208,14 +208,14 @@ where
     let mut buffer = Zeroizing::new([0_u8; SOURCE_BUFFER_BYTES]);
     let mut original_bytes = 0_u64;
     loop {
-        let count = source.read(&mut buffer[..]).map_err(|error| {
-            MajikFileError::encryption_failed(Some(Box::new(error)))
-        })?;
+        let count = source
+            .read(&mut buffer[..])
+            .map_err(|error| MajikFileError::encryption_failed(Some(Box::new(error))))?;
         if count == 0 {
             break;
         }
-        let count_u64 = u64::try_from(count)
-            .map_err(|_| format_error("source slice length exceeds u64"))?;
+        let count_u64 =
+            u64::try_from(count).map_err(|_| format_error("source slice length exceeds u64"))?;
         let next_size = original_bytes
             .checked_add(count_u64)
             .ok_or_else(|| format_error("original source size overflow"))?;
@@ -275,9 +275,7 @@ impl<'a, W: Write> MjkbV4RecordWriter<'a, W> {
             nonce_base: metadata.encoded.header.nonce_base,
             metadata_digest: metadata.encoded.metadata_digest,
             encryption,
-            chunk_buffer: Zeroizing::new(Vec::with_capacity(
-                MJKB_V4_CHUNK_SIZE_BYTES as usize,
-            )),
+            chunk_buffer: Zeroizing::new(Vec::with_capacity(MJKB_V4_CHUNK_SIZE_BYTES as usize)),
             data_chunk_count: 0,
             transformed_stream_bytes: 0,
             max_transformed_bytes,
@@ -303,11 +301,8 @@ impl<'a, W: Write> MjkbV4RecordWriter<'a, W> {
             .ok_or_else(|| {
                 io_from_file_error(format_error("data ciphertext length exceeds u32"))
             })?;
-        let nonce = derive_mjkb_v4_stream_nonce(
-            &self.nonce_base,
-            self.data_chunk_count,
-        )
-        .map_err(io_from_file_error)?;
+        let nonce = derive_mjkb_v4_stream_nonce(&self.nonce_base, self.data_chunk_count)
+            .map_err(io_from_file_error)?;
         let aad = build_mjkb_v4_chunk_aad(
             &self.metadata_digest,
             self.data_chunk_count,
@@ -326,12 +321,9 @@ impl<'a, W: Write> MjkbV4RecordWriter<'a, W> {
         if ciphertext.len() != ciphertext_length as usize {
             return Err(io_from_file_error(MajikFileError::encryption_failed(None)));
         }
-        let record = encode_mjkb_v4_record(
-            MjkbV4RecordType::Data,
-            self.data_chunk_count,
-            &ciphertext,
-        )
-        .map_err(io_from_file_error)?;
+        let record =
+            encode_mjkb_v4_record(MjkbV4RecordType::Data, self.data_chunk_count, &ciphertext)
+                .map_err(io_from_file_error)?;
         self.inner.write_all(&record)?;
         self.data_chunk_count += 1;
         self.chunk_buffer.zeroize();
@@ -368,9 +360,7 @@ impl<W: Write> Write for MjkbV4RecordWriter<'_, W> {
             .checked_add(u64::try_from(bytes.len()).map_err(|_| {
                 io_from_file_error(format_error("transformed slice length exceeds u64"))
             })?)
-            .ok_or_else(|| {
-                io_from_file_error(format_error("transformed stream size overflow"))
-            })?;
+            .ok_or_else(|| io_from_file_error(format_error("transformed stream size overflow")))?;
         if self
             .max_transformed_bytes
             .is_some_and(|limit| next_transformed > limit)
@@ -435,9 +425,9 @@ where
     }
 
     let mut destination = destination;
-    destination.write_all(&parsed.encoded.bytes).map_err(|error| {
-        MajikFileError::encryption_failed(Some(Box::new(error)))
-    })?;
+    destination
+        .write_all(&parsed.encoded.bytes)
+        .map_err(|error| MajikFileError::encryption_failed(Some(Box::new(error))))?;
     let mut hasher = crypto.hash.create();
     let record_writer = MjkbV4RecordWriter::new(
         destination,
@@ -456,25 +446,22 @@ where
             );
             encoder
                 .set_content_checksum(true)
-                .map_err(|error| {
-                    MajikFileError::compression_failed(Some(Box::new(error)))
-                })?;
+                .map_err(|error| MajikFileError::compression_failed(Some(Box::new(error))))?;
             let original_bytes = read_and_feed_plaintext(
                 source,
                 expected_original_size,
                 options.max_bytes,
                 &mut hasher,
                 |bytes| {
-                    encoder.write_all(bytes).map_err(|error| {
-                        MajikFileError::compression_failed(Some(Box::new(error)))
-                    })
+                    encoder
+                        .write_all(bytes)
+                        .map_err(|error| MajikFileError::compression_failed(Some(Box::new(error))))
                 },
             )?;
-            let record_writer = encoder.finish().map_err(|error| {
-                MajikFileError::compression_failed(Some(Box::new(error)))
-            })?;
-            let (destination, chunk_count, transformed_bytes) =
-                record_writer.finish_data()?;
+            let record_writer = encoder
+                .finish()
+                .map_err(|error| MajikFileError::compression_failed(Some(Box::new(error))))?;
+            let (destination, chunk_count, transformed_bytes) = record_writer.finish_data()?;
             (destination, chunk_count, transformed_bytes, original_bytes)
         } else {
             let mut record_writer = record_writer;
@@ -493,8 +480,7 @@ where
                     })
                 },
             )?;
-            let (destination, chunk_count, transformed_bytes) =
-                record_writer.finish_data()?;
+            let (destination, chunk_count, transformed_bytes) = record_writer.finish_data()?;
             (destination, chunk_count, transformed_bytes, original_bytes)
         };
 
@@ -514,10 +500,8 @@ where
         .checked_add(crypto.encryption.sizes().tag)
         .and_then(|length| u32::try_from(length).ok())
         .ok_or_else(|| format_error("manifest ciphertext length exceeds u32"))?;
-    let manifest_nonce = derive_mjkb_v4_stream_nonce(
-        &parsed.encoded.header.nonce_base,
-        data_chunk_count,
-    )?;
+    let manifest_nonce =
+        derive_mjkb_v4_stream_nonce(&parsed.encoded.header.nonce_base, data_chunk_count)?;
     let manifest_aad = build_mjkb_v4_manifest_aad(
         &parsed.encoded.metadata_digest,
         data_chunk_count,
@@ -540,12 +524,12 @@ where
         &manifest_ciphertext,
     )?;
     let mut destination = destination;
-    destination.write_all(&manifest_record).map_err(|error| {
-        MajikFileError::encryption_failed(Some(Box::new(error)))
-    })?;
-    destination.flush().map_err(|error| {
-        MajikFileError::encryption_failed(Some(Box::new(error)))
-    })?;
+    destination
+        .write_all(&manifest_record)
+        .map_err(|error| MajikFileError::encryption_failed(Some(Box::new(error))))?;
+    destination
+        .flush()
+        .map_err(|error| MajikFileError::encryption_failed(Some(Box::new(error))))?;
 
     Ok(MjkbV4StreamResult {
         original_bytes,
@@ -555,11 +539,7 @@ where
     })
 }
 
-fn read_exact_required<R: Read>(
-    reader: &mut R,
-    bytes: &mut [u8],
-    label: &str,
-) -> Result<()> {
+fn read_exact_required<R: Read>(reader: &mut R, bytes: &mut [u8], label: &str) -> Result<()> {
     reader.read_exact(bytes).map_err(|error| {
         if error.kind() == io::ErrorKind::UnexpectedEof {
             format_error(format!("truncated {label}"))
@@ -576,7 +556,11 @@ fn read_first_record_byte<R: Read>(reader: &mut R) -> Result<u8> {
     let mut first = [0_u8; 1];
     loop {
         match reader.read(&mut first) {
-            Ok(0) => return Err(format_error("EOF reached before the mandatory encrypted manifest")),
+            Ok(0) => {
+                return Err(format_error(
+                    "EOF reached before the mandatory encrypted manifest",
+                ))
+            }
             Ok(_) => return Ok(first[0]),
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
             Err(error) => {
@@ -667,11 +651,7 @@ impl<R: Read> MjkbV4RecordReader<R> {
 
         let mut header_bytes = [0_u8; MJKB_V4_RECORD_HEADER_BYTES];
         header_bytes[0] = read_first_record_byte(&mut self.inner)?;
-        read_exact_required(
-            &mut self.inner,
-            &mut header_bytes[1..],
-            "record header",
-        )?;
+        read_exact_required(&mut self.inner, &mut header_bytes[1..], "record header")?;
         let record_header = parse_mjkb_v4_record_header(&header_bytes)?;
         self.sequence.accept(&record_header)?;
 
@@ -714,8 +694,8 @@ impl<R: Read> MjkbV4RecordReader<R> {
                         )
                     })?;
                 let plaintext = Zeroizing::new(plaintext);
-                if plaintext.len() != record_header.ciphertext_length as usize
-                    - self.encryption.sizes().tag
+                if plaintext.len()
+                    != record_header.ciphertext_length as usize - self.encryption.sizes().tag
                     || plaintext.is_empty()
                     || plaintext.len() > MJKB_V4_CHUNK_SIZE_BYTES as usize
                 {
@@ -891,7 +871,9 @@ fn decrypt_inner<R: Read>(
     let header = parse_mjkb_v4_header(&header_bytes)?;
     let payload_length = header.payload_length as usize;
     if payload_length == 0 || payload_length > MJKB_V4_MAX_PAYLOAD_BYTES {
-        return Err(format_error("CBOR payload length is outside the protocol limit"));
+        return Err(format_error(
+            "CBOR payload length is outside the protocol limit",
+        ));
     }
     let mut payload_bytes = vec![0_u8; payload_length];
     read_exact_required(source, &mut payload_bytes, "deterministic-CBOR payload")?;
@@ -939,9 +921,9 @@ fn decrypt_inner<R: Read>(
         let mut decoder = StreamingDecoder::new_with_decoder(record_reader, frame_decoder);
         let mut output = Zeroizing::new([0_u8; SOURCE_BUFFER_BYTES]);
         loop {
-            let count = decoder.read(&mut output[..]).map_err(|error| {
-                MajikFileError::decompression_failed(Some(Box::new(error)))
-            })?;
+            let count = decoder
+                .read(&mut output[..])
+                .map_err(|error| MajikFileError::decompression_failed(Some(Box::new(error))))?;
             if count == 0 {
                 break;
             }
@@ -1006,17 +988,18 @@ fn decrypt_inner<R: Read>(
         ));
     }
 
-    let content_digest: [u8; 32] = hasher
-        .digest()
-        .try_into()
-        .map_err(|_| MajikFileError::decryption_failed(
+    let content_digest: [u8; 32] = hasher.digest().try_into().map_err(|_| {
+        MajikFileError::decryption_failed(
             "MJKB V4 SHA-256 handler returned an invalid digest length",
             None,
-        ))?;
+        )
+    })?;
     let digest_difference = content_digest
         .iter()
         .zip(manifest.plaintext_digest.iter())
-        .fold(0_u8, |difference, (left, right)| difference | (left ^ right));
+        .fold(0_u8, |difference, (left, right)| {
+            difference | (left ^ right)
+        });
     if digest_difference != 0 {
         return Err(MajikFileError::decryption_failed(
             "MJKB V4 authenticated manifest plaintext digest does not match",
