@@ -87,9 +87,7 @@ impl MjkbV4ZstdFrameTracker {
             }
 
             if self.phase == FramePhase::BlockBody {
-                let count = self
-                    .body_remaining
-                    .min(input.len().saturating_sub(offset));
+                let count = self.body_remaining.min(input.len().saturating_sub(offset));
                 self.body_remaining -= count;
                 offset += count;
                 if self.body_remaining == 0 {
@@ -189,9 +187,7 @@ impl MjkbV4ZstdFrameTracker {
 
     fn parse_header_rest(&mut self) -> Result<()> {
         let window_bytes = if self.single_segment {
-            let stored_size = read_little_endian(
-                &self.pending[..self.content_size_length],
-            );
+            let stored_size = read_little_endian(&self.pending[..self.content_size_length]);
             if self.content_size_length == 2 {
                 stored_size + 256
             } else {
@@ -201,8 +197,7 @@ impl MjkbV4ZstdFrameTracker {
             let descriptor = self.pending[0];
             let window_log = 10_u32 + u32::from(descriptor >> 3);
             let window_base = 1_u64 << window_log;
-            let window_add =
-                (window_base >> 3) * u64::from(descriptor & 0x07);
+            let window_add = (window_base >> 3) * u64::from(descriptor & 0x07);
             window_base + window_add
         };
 
