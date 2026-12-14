@@ -13,4 +13,4 @@ pub mod prompt;
 pub mod types;
 
 pub use errors::{CliError, CliOutcome};
-pub use output::CliResult;
+pub use types::CliResult;
