@@ -12,7 +12,7 @@ use serde_json::Value;
 use ::majik_signature::{
     ExpectedSignerInput, ExpectedSignerV2, HashAlgorithmId, MajikSignature,
     MajikSignatureRecordInput, MajikSignatureV1Record, MajikSignerPublicKeys,
-    SignOptionsV2, VerificationOutput,
+    SignOptionsV2, VerificationOutput, MAX_SIGNATURE_RECORD_JSON_BYTES,
 };
 
 use crate::core::error::{MajikFileError, Result};
@@ -124,10 +124,22 @@ fn decode_signature(serialized: &str) -> Result<(Value, MajikSignatureRecordInpu
             "Majik Signature value must not be empty",
         ));
     }
+    let max_encoded_len = ((MAX_SIGNATURE_RECORD_JSON_BYTES + 2) / 3) * 4;
+    if serialized.len() > max_encoded_len {
+        return Err(MajikFileError::invalid_input(
+            "Majik Signature value exceeds the configured record size limit",
+        ));
+    }
 
     let bytes = BASE64
         .decode(serialized)
         .map_err(|error| signature_error("Malformed Majik Signature Base64", error))?;
+
+    if bytes.len() > MAX_SIGNATURE_RECORD_JSON_BYTES {
+        return Err(MajikFileError::invalid_input(
+            "Majik Signature JSON exceeds the configured record size limit",
+        ));
+    }
 
     if BASE64.encode(&bytes) != serialized {
         return Err(MajikFileError::invalid_input(
@@ -233,6 +245,11 @@ impl SignatureProvider for MajikSignatureProvider {
 
         let bytes = serde_json::to_vec(json)
             .map_err(|error| signature_error("Unable to serialize MJKS signature JSON", error))?;
+        if bytes.len() > MAX_SIGNATURE_RECORD_JSON_BYTES {
+            return Err(MajikFileError::invalid_input(
+                "MJKS signature JSON exceeds the configured record size limit",
+            ));
+        }
         Ok(BASE64.encode(bytes))
     }
 }
