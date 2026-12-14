@@ -8,9 +8,7 @@ use ::majik_key::{KeyId, MajikKey};
 
 use crate::core::crypto::zeroize::Zeroizing;
 use crate::core::error::{MajikFileError, Result};
-use crate::core::types::{
-    MajikFileEncryptionIdentity, MajikFileIdentity, MajikFileRecipient,
-};
+use crate::core::types::{MajikFileEncryptionIdentity, MajikFileIdentity, MajikFileRecipient};
 use crate::core::validator::MajikFileValidator;
 
 fn account_ml_kem_public_key(account: &MajikKey) -> Result<Vec<u8>> {
@@ -20,11 +18,11 @@ fn account_ml_kem_public_key(account: &MajikKey) -> Result<Vec<u8>> {
         ));
     }
 
-    let public_key = account
-        .get_public_key(KeyId::MlKem768)
-        .map_err(|error| MajikFileError::invalid_input(format!(
+    let public_key = account.get_public_key(KeyId::MlKem768).map_err(|error| {
+        MajikFileError::invalid_input(format!(
             "Unable to read the account ML-KEM-768 public key: {error}"
-        )))?;
+        ))
+    })?;
 
     MajikFileValidator::assert_ml_kem_public_key(Some(&public_key), "MajikKey.mlKem768.publicKey")?;
     Ok(public_key)
@@ -34,9 +32,7 @@ fn account_ml_kem_public_key(account: &MajikKey) -> Result<Vec<u8>> {
 ///
 /// The account's X25519 address and fingerprint identify the account; its
 /// ML-KEM-768 public key is used for encapsulation. The account may be locked.
-pub fn majik_key_to_encryption_identity(
-    account: &MajikKey,
-) -> Result<MajikFileEncryptionIdentity> {
+pub fn majik_key_to_encryption_identity(account: &MajikKey) -> Result<MajikFileEncryptionIdentity> {
     let ml_kem_public_key = account_ml_kem_public_key(account)?;
 
     Ok(MajikFileEncryptionIdentity {
@@ -65,11 +61,11 @@ pub fn majik_key_to_recipient(account: &MajikKey) -> Result<MajikFileRecipient> 
 /// identity's Debug implementation redacts the secret key.
 pub fn majik_key_to_decryption_identity(account: &MajikKey) -> Result<MajikFileIdentity> {
     let public = majik_key_to_encryption_identity(account)?;
-    let secret = account
-        .get_private_key(KeyId::MlKem768)
-        .map_err(|error| MajikFileError::invalid_input(format!(
+    let secret = account.get_private_key(KeyId::MlKem768).map_err(|error| {
+        MajikFileError::invalid_input(format!(
             "Unable to access the account ML-KEM-768 secret key; is the account unlocked? {error}"
-        )))?;
+        ))
+    })?;
 
     MajikFileValidator::assert_ml_kem_secret_key(Some(&secret), "MajikKey.mlKem768.secretKey")?;
 
@@ -86,8 +82,7 @@ mod tests {
     use ::majik_key::{MajikKey, MajikKeyCreateOptions, MnemonicLanguage};
 
     use super::{
-        majik_key_to_decryption_identity, majik_key_to_encryption_identity,
-        majik_key_to_recipient,
+        majik_key_to_decryption_identity, majik_key_to_encryption_identity, majik_key_to_recipient,
     };
 
     fn account() -> MajikKey {
