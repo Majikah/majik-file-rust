@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use structured_zstd::decoding::StreamingDecoder;
+use structured_zstd::decoding::{ContentChecksum, FrameDecoder, StreamingDecoder};
 use structured_zstd::encoding::{CompressionLevel as ZstdLevel, StreamingEncoder};
 use zeroize::Zeroize;
 
@@ -258,6 +258,29 @@ pub fn encrypt_reader_to_writer<R: Read, W: Write>(
     })
 }
 
+/// Copy plaintext through a zeroizing scratch buffer. Used by authenticated
+/// decrypt paths so stack-allocated copy buffers do not retain plaintext after
+/// normal completion or an I/O error.
+fn copy_with_zeroizing_buffer<R: Read, W: Write>(
+    reader: &mut R,
+    writer: &mut W,
+) -> io::Result<u64> {
+    let mut buffer = Zeroizing::new([0_u8; 64 * 1024]);
+    let mut total = 0_u64;
+
+    loop {
+        let count = reader.read(&mut buffer[..])?;
+        if count == 0 {
+            return Ok(total);
+        }
+
+        writer.write_all(&buffer[..count])?;
+        total = total
+            .checked_add(count as u64)
+            .ok_or_else(|| io::Error::other("stream byte count overflow"))?;
+    }
+}
+
 /// Decrypt an MJKB v3 reader into a writer. V1/v2 remain available through the
 /// existing buffer-based API; this path intentionally refuses those formats.
 pub fn decrypt_reader_to_writer<R: Read, W: Write>(
@@ -265,6 +288,19 @@ pub fn decrypt_reader_to_writer<R: Read, W: Write>(
     writer: &mut W,
     identity: MajikFileDecryptIdentity<'_>,
     options: &mut StreamingOptions<'_>,
+) -> Result<StreamingDecryptResult> {
+    decrypt_reader_to_writer_with_limits(reader, writer, identity, options, None)
+}
+
+/// V3 streaming decryption with an optional Zstandard history-window ceiling.
+/// The default public reader retains its historical decoder behavior; migration
+/// uses this bounded variant before publishing a new V4 container.
+pub(crate) fn decrypt_reader_to_writer_with_limits<R: Read, W: Write>(
+    reader: &mut R,
+    writer: &mut W,
+    identity: MajikFileDecryptIdentity<'_>,
+    options: &mut StreamingOptions<'_>,
+    max_zstd_window_bytes: Option<u64>,
 ) -> Result<StreamingDecryptResult> {
     let (nonce_base, payload_json, payload) = read_v3_header(reader)?;
     let chunk_size = payload.chunk_size() as usize;
@@ -288,12 +324,37 @@ pub fn decrypt_reader_to_writer<R: Read, W: Write>(
         identity.ml_kem_secret_key,
     )?;
 
-    let mut chunk_reader =
-        ChunkDecryptReader::new(reader, &aes_key, nonce_base, payload_hash, chunk_size, None);
+    if max_zstd_window_bytes.is_some_and(|window| window < 1024) {
+        return Err(MajikFileError::invalid_input(
+            "maxZstdWindowBytes must be at least 1024 bytes",
+        ));
+    }
+    let cancellation = options.cancellation;
+    let mut chunk_reader = ChunkDecryptReader::new(
+        reader,
+        &aes_key,
+        nonce_base,
+        payload_hash,
+        chunk_size,
+        cancellation,
+    );
     let mut hashing_writer = HashingWriter::new(writer, options);
 
     if payload.z() {
-        let decode_result = {
+        let decode_result = if let Some(max_window_bytes) = max_zstd_window_bytes {
+            let mut frame_decoder = FrameDecoder::new();
+            frame_decoder
+                .set_max_window_size(max_window_bytes)
+                .map_err(|error| {
+                    MajikFileError::invalid_input(format!(
+                        "maxZstdWindowBytes is not supported by the Zstandard decoder: {error}"
+                    ))
+                })?;
+            frame_decoder.set_max_block_size(Some(128 * 1024));
+            frame_decoder.set_content_checksum(ContentChecksum::Verify);
+            let mut decoder = StreamingDecoder::new_with_decoder(&mut chunk_reader, frame_decoder);
+            copy_with_zeroizing_buffer(&mut decoder, &mut hashing_writer)
+        } else {
             let mut decoder = StreamingDecoder::new(&mut chunk_reader);
             io::copy(&mut decoder, &mut hashing_writer)
         };
@@ -322,7 +383,7 @@ pub fn decrypt_reader_to_writer<R: Read, W: Write>(
             ));
         }
     } else {
-        io::copy(&mut chunk_reader, &mut hashing_writer).map_err(|error| {
+        copy_with_zeroizing_buffer(&mut chunk_reader, &mut hashing_writer).map_err(|error| {
             MajikFileError::decryption_failed(
                 "Failed while reading authenticated MJKB v3 chunks",
                 Some(Box::new(error)),

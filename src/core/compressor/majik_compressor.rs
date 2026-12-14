@@ -5,7 +5,8 @@
 
 use std::io::Read;
 
-use structured_zstd::decoding::StreamingDecoder;
+use crate::core::crypto::zeroize::Zeroizing;
+use structured_zstd::decoding::{ContentChecksum, FrameDecoder, StreamingDecoder};
 use structured_zstd::encoding::{compress_slice_to_vec, CompressionLevel as ZLevel};
 
 use crate::core::crypto::constants::COMPRESSION_SUITE;
@@ -14,6 +15,10 @@ use crate::core::types::CompressionCodec;
 
 /// Maximum Zstd compression level (highest ratio, slowest).
 pub const ZSTD_MAX_LEVEL: i32 = 22;
+
+/// Default bounded Zstandard history window used by migration readers.
+pub const DEFAULT_MAX_ZSTD_WINDOW_BYTES: u64 = 128 * 1024 * 1024;
+const ZSTD_MAX_BLOCK_BYTES: u32 = 128 * 1024;
 
 /// Explicit integer Zstd level, 1–22 (clamped by [`MajikCompressor::clamp_level`]).
 pub type CompressionLevel = i32;
@@ -84,6 +89,69 @@ impl MajikCompressor {
             .read_to_end(&mut out)
             .map_err(|e| MajikFileError::decompression_failed(Some(Box::new(e))))?;
         Ok(out)
+    }
+
+    /// Decompress one Zstandard frame while enforcing output and history-window
+    /// limits before additional plaintext is appended to the destination.
+    pub fn decompress_with_limits(
+        data: &[u8],
+        max_output_bytes: u64,
+        max_window_bytes: u64,
+    ) -> Result<Vec<u8>> {
+        if data.is_empty() {
+            return Err(MajikFileError::invalid_input(
+                "MajikCompressor.decompress_with_limits: data must be non-empty",
+            ));
+        }
+        if max_output_bytes == 0 {
+            return Err(MajikFileError::invalid_input(
+                "maxOutputBytes must be a positive integer",
+            ));
+        }
+        if max_window_bytes < 1024 {
+            return Err(MajikFileError::invalid_input(
+                "maxZstdWindowBytes must be at least 1024 bytes",
+            ));
+        }
+
+        let mut frame_decoder = FrameDecoder::new();
+        frame_decoder
+            .set_max_window_size(max_window_bytes)
+            .map_err(|error| {
+                MajikFileError::invalid_input(format!(
+                    "maxZstdWindowBytes is not supported by the Zstandard decoder: {error}"
+                ))
+            })?;
+        frame_decoder.set_max_block_size(Some(ZSTD_MAX_BLOCK_BYTES));
+        frame_decoder.set_content_checksum(ContentChecksum::Verify);
+
+        let mut decoder = StreamingDecoder::new_with_decoder(data, frame_decoder);
+        let mut output = Zeroizing::new(Vec::new());
+        let mut buffer = Zeroizing::new([0_u8; 64 * 1024]);
+        let max_output_usize = usize::try_from(max_output_bytes).unwrap_or(usize::MAX);
+
+        loop {
+            let count = decoder
+                .read(&mut buffer[..])
+                .map_err(|error| MajikFileError::decompression_failed(Some(Box::new(error))))?;
+            if count == 0 {
+                break;
+            }
+
+            let next_len = output
+                .len()
+                .checked_add(count)
+                .ok_or_else(|| MajikFileError::size_exceeded(usize::MAX, max_output_usize))?;
+            if next_len as u64 > max_output_bytes {
+                return Err(MajikFileError::size_exceeded(next_len, max_output_usize));
+            }
+            output
+                .try_reserve_exact(count)
+                .map_err(|_| MajikFileError::size_exceeded(next_len, max_output_usize))?;
+            output.extend_from_slice(&buffer[..count]);
+        }
+
+        Ok(std::mem::take(&mut *output))
     }
 
     /// Percentage size reduction, one decimal, clamped at 0.

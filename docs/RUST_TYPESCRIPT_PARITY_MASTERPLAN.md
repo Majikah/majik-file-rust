@@ -15,7 +15,7 @@ The remaining work is primarily at the public SDK, migration, signing, key-integ
 - The Rust CLI defaults to V3 and allows V4 through --format v4.
 - V4 encryption and decryption are available through MajikFileV4 and the lower-level streaming container functions.
 - Rust uses the SignatureProvider abstraction; the TypeScript SDK exposes a concrete Majik Signature integration.
-- The migration module currently defines the transactional sink contract and provenance data structure, but not the complete migration engine or CLI command.
+- The transactional V1–V3 to V4 migration engine is implemented in PR #25; the CLI migrate command remains a separate follow-up workstream.
 
 ## Goals
 
@@ -197,8 +197,8 @@ Acceptance checklist:
 
 1. Version-aware creation facade and metadata/result model. (merged)
 2. Majik Key identity and recipient conversion helpers. (merged)
-3. First-party Majik Signature adapter and V4 signing coverage. (this PR)
-4. Transactional V1–V3 to V4 migration engine.
+3. First-party Majik Signature adapter and V4 signing coverage. (merged)
+4. Transactional V1–V3 to V4 migration engine. (this PR)
 5. CLI migrate command and CLI parity.
 6. Tauri V4 path-based streaming encryption/decryption.
 7. Final parity matrix, interoperability coverage, and release documentation.
@@ -217,5 +217,5 @@ Each PR should remain independently reviewable, include focused tests, and updat
 
 ## Current implementation status
 
-The version-aware creation facade, Majik Key identity adapters, and first-party Majik Signature provider are implemented in the preceding/current implementation PRs. Their acceptance checklists remain pending CI confirmation until the relevant workflows pass. The next major workstream is transactional V1–V3 to V4 migration.
+The version-aware creation facade, Majik Key identity adapters, and first-party Majik Signature provider are merged. The transactional V1–V3 to V4 migration API is implemented in PR #25 and remains pending full CI validation. The CLI migrate command is the next major workstream.
 

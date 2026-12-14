@@ -373,6 +373,59 @@ Applications handling larger content should use the streaming functions
 Structural inspection is available through `MajikFileV4::inspect()`; it does
 not authenticate the encrypted stream.
 
+## Transactional V1–V3 to V4 migration
+
+The protocol migration module exposes `migrate_to_v4()`. It accepts a
+seekable source and a caller-provided `MigrationSink`; the sink must keep
+written bytes private until `commit()` and must discard them in `abort()`.
+The migration engine commits only after source authentication and complete V4
+finalization. It aborts staged output on parse, authentication, size, I/O,
+cancellation, or commit errors.
+
+- V1/V2 use bounded whole-buffer decryption. The default plaintext ceiling is
+  100 MiB, legacy JSON metadata is capped at 1 MiB, the retained MJKS trailer is
+  hard-capped at 1 MiB (and can be configured lower), and bounded migration
+  only accepts the built-in Zstandard codec.
+- V3 is decrypted and re-encrypted through a bounded channel; the full
+  plaintext is not accumulated in memory. The source must still be seekable
+  for trailer detection and provenance hashing.
+- An optional MJKS trailer is retained byte-for-byte in provenance as
+  unverified source-only evidence. It is never copied to, or described as a
+  signature over, the new V4 container.
+- V1/V2 ciphertext authentication does not authenticate their clear JSON
+  metadata. This limitation is represented by
+  `MigrationMetadataIntegrity::NotAuthenticatedBySourceAead`; V3 payload
+  metadata is authenticated by its source AEAD.
+
+A typical call looks like this (the sink is application-defined and should
+stage to a temporary file or equivalent atomic destination):
+
+```rust
+use majik_file::protocol::migration::{migrate_to_v4, MigrationOptions};
+use majik_file::core::types::{
+    MajikFileDecryptIdentity, MajikFileEncryptionIdentity,
+};
+
+let source_identity = MajikFileDecryptIdentity::new(
+    &source_fingerprint,
+    &source_ml_kem_secret_key,
+);
+let target_identity: MajikFileEncryptionIdentity = target_public_identity;
+let options = MigrationOptions::new(source_identity, &target_identity);
+
+let mut source = std::fs::File::open("legacy.mjkb")?;
+let mut sink = MyTransactionalMigrationSink::create("migrated.mjkb")?;
+let migrated = migrate_to_v4(&mut source, &mut sink, &options)?;
+
+println!("{} -> {}", migrated.provenance.source_version, migrated.provenance.target_version);
+```
+
+The returned provenance includes independent SHA-256 digests for the exact
+source artifact, the source MJKB body without its optional MJKS trailer, the
+decrypted plaintext, and the new V4 container. The CLI `migrate` command is a
+separate follow-up workstream and is not part of this library API change.
+
+
 ## Main API
 
 | API                                                 | Purpose                                                                       |
