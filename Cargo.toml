@@ -44,7 +44,7 @@ majik-signature = "2.2.0"
 # SHA-256 — replaces @stablelib/sha256
 sha2 = "0.11.3"
 # Pure-Rust zstd (all 22 levels) — replaces @bokuweb/zstd-wasm
-structured-zstd = { version = "0.4.4", default-features = false, features = ["std", "hash"] }
+structured-zstd = { version = "0.5.0", default-features = false, features = ["std", "hash"] }
 # Best-effort memory wiping (only where it actually matters)
 zeroize = { version = "1.9.2", features = ["zeroize_derive"] }
 # JSON payloads / records

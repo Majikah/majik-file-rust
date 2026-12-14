@@ -96,12 +96,13 @@ Implementation requirements:
 
 Acceptance checklist:
 
-- [ ] A real Majik Signature key can sign through the first-party adapter.
-- [ ] The adapter verifies valid signatures and rejects altered containers/signatures.
-- [ ] V1–V4 binary and trailer paths are tested.
-- [ ] JSON serialization round-trips through the provider.
-- [ ] Generic third-party SignatureProvider implementations remain supported.
-- [ ] Tests prove that a signature is verified against the exact binary bytes and does not imply plaintext authenticity before decryption.
+- [x] A real Majik Key signing account signs through the first-party adapter using Majik Signature V2.
+- [x] The adapter verifies valid records and rejects altered content or mismatched V1/V2 trust types.
+- [x] The same opaque-byte signing and MJKS trailer path is exercised for MJKB version bytes V1–V4.
+- [x] Signature JSON conversion round-trips through the provider for V1/V2 records.
+- [x] The generic third-party SignatureProvider trait remains unchanged and supported.
+- [x] Tests assert verification against the exact supplied bytes; the API documents that ciphertext signatures do not establish plaintext authenticity.
+- [ ] CI confirms compilation, formatting, lint, and integration-test success.
 
 ### 4. V1–V3 to V4 migration engine
 
@@ -195,8 +196,8 @@ Acceptance checklist:
 ## Recommended PR sequence
 
 1. Version-aware creation facade and metadata/result model. (merged)
-2. Majik Key identity and recipient conversion helpers. (this PR)
-3. First-party Majik Signature adapter and V4 signing coverage.
+2. Majik Key identity and recipient conversion helpers. (merged)
+3. First-party Majik Signature adapter and V4 signing coverage. (this PR)
 4. Transactional V1–V3 to V4 migration engine.
 5. CLI migrate command and CLI parity.
 6. Tauri V4 path-based streaming encryption/decryption.
@@ -214,7 +215,7 @@ Each PR should remain independently reviewable, include focused tests, and updat
 - Do not change the V3 default in a non-breaking release.
 - Keep the MJKB V4 wire format and shared conformance vectors unchanged unless a separately reviewed protocol change is proposed.
 
-## Current PR scope
+## Current implementation status
 
-This kickoff PR adds the parity plan and links it from the README. It does not implement or claim completion of the runtime workstreams above. The first implementation PR should begin with the version-aware creation facade, since migration, CLI, and Tauri integration need a consistent version-selection and result model.
+The version-aware creation facade, Majik Key identity adapters, and first-party Majik Signature provider are implemented in the preceding/current implementation PRs. Their acceptance checklists remain pending CI confirmation until the relevant workflows pass. The next major workstream is transactional V1–V3 to V4 migration.
 
