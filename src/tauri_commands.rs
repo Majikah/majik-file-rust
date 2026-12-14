@@ -14,6 +14,8 @@
 //!             cmd_encrypt_file,
 //!             cmd_decrypt_file,
 //!             cmd_decrypt_file_with_metadata,
+//!             cmd_encrypt_file_streaming,
+//!             cmd_decrypt_file_streaming,
 //!             cmd_is_valid_mjkb,
 //!             cmd_sha256_hex,
 //!             cmd_sha256_base64,
@@ -46,7 +48,16 @@
 
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File, OpenOptions};
-use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
+use std::io::{BufReader, BufWriter, Cursor, Read, Seek, SeekFrom, Write};
+
+use crate::protocol::v4::{
+    decrypt_mjkb_v4_per_recipient_container, decrypt_mjkb_v4_shared_container,
+    encrypt_mjkb_v4_per_recipient_container, encrypt_mjkb_v4_shared_container,
+    parse_mjkb_v4_header, parse_mjkb_v4_metadata, MjkbV4ContainerEncryptOptions,
+    MjkbV4DecryptIdentity, MjkbV4DecryptOptions, MjkbV4DistributionMode, MjkbV4FileMetadata,
+    MjkbV4PerRecipientContainerEncryptInput, MjkbV4SharedContainerEncryptInput, MjkbV4StagingSink,
+    MjkbV4StreamOptions, MJKB_V4_FORMAT_VERSION, MJKB_V4_HEADER_BYTES, MJKB_V4_MAX_PAYLOAD_BYTES,
+};
 use std::path::{Path, PathBuf};
 
 use crate::core::crypto::crypto_provider::generate_ml_kem_keypair;
@@ -156,8 +167,8 @@ pub struct DecryptWithMetadataResult {
     pub mime_type: Option<String>,
 }
 
-/// Result of decrypting a file path. Legacy v1/v2 formats are decoded with
-/// their existing one-shot AES-GCM implementation; v3 is streamed.
+/// Result of decrypting a file path. Legacy v1/v2 formats use their existing
+/// one-shot AES-GCM implementation; v3 and v4 are streamed.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FilePathDecryptResult {
@@ -167,6 +178,44 @@ pub struct FilePathDecryptResult {
     pub original_name: Option<String>,
     pub mime_type: Option<String>,
     pub chunks: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub distribution_mode: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transformed_stream_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data_chunk_count: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub content_digest: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StreamingDistributionMode {
+    Shared,
+    #[serde(alias = "per-recipient")]
+    PerRecipient,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct V4PathEncryptOutput {
+    output_path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    recipient_fingerprint: Option<String>,
+    original_bytes: u64,
+    transformed_stream_bytes: u64,
+    data_chunk_count: u64,
+    content_digest: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct V4PathEncryptResult {
+    format_version: u8,
+    distribution_mode: StreamingDistributionMode,
+    compression_applied: bool,
+    original_bytes: u64,
+    outputs: Vec<V4PathEncryptOutput>,
 }
 
 fn mjkb_content_len<R: Read + Seek>(reader: &mut R, file_len: u64) -> Result<u64, String> {
@@ -333,10 +382,16 @@ pub struct StreamingEncryptRequest {
     pub chunk_size: Option<usize>,
     #[serde(default)]
     pub max_bytes: Option<u64>,
+    /// Defaults to V3 for backwards compatibility. V4 is explicitly selected.
+    #[serde(default)]
+    pub format_version: Option<u8>,
+    /// Applies to V4 only. Defaults to one shared container.
+    #[serde(default)]
+    pub distribution_mode: Option<StreamingDistributionMode>,
 }
 
-/// File-path streaming decryption request. This command accepts MJKB v3;
-/// the existing buffer commands continue to decode MJKB v1/v2.
+/// File-path streaming decryption request. This command detects MJKB V1-V4;
+/// V3 and V4 are streamed while V1/V2 retain their legacy decoder.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StreamingDecryptRequest {
@@ -356,60 +411,249 @@ fn streaming_temp_path(output: &Path) -> Result<PathBuf, String> {
     Ok(output.with_file_name(format!(".{file_name}.{}.partial", generate_uuid())))
 }
 
-/// Stream-encrypt a filesystem path into an MJKB v3 file. The output is first
-/// written to a sibling temporary file and renamed into place after the final
-/// authenticated manifest is complete.
-#[tauri::command]
-pub async fn cmd_encrypt_file_streaming(
-    req: StreamingEncryptRequest,
-) -> Result<crate::core::streaming::StreamingEncryptResult, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        if req.output_path.exists() {
-            return Err("Output file already exists".to_string());
+fn publish_file_no_replace(temp_path: &Path, output_path: &Path) -> Result<(), String> {
+    fs::hard_link(temp_path, output_path).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::AlreadyExists {
+            "Output file already exists".to_string()
+        } else {
+            error.to_string()
         }
-        let input = File::open(&req.input_path).map_err(|error| error.to_string())?;
-        let total_bytes = input.metadata().map_err(|error| error.to_string())?.len();
-        let mut reader = BufReader::new(input);
-        let temp_path = streaming_temp_path(&req.output_path)?;
-        let result = (|| {
+    })?;
+    let _ = fs::remove_file(temp_path);
+    Ok(())
+}
+
+fn streaming_temp_directory(output: &Path) -> Result<PathBuf, String> {
+    let file_name = output
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| "Output path must include a valid directory name".to_string())?;
+    Ok(output.with_file_name(format!(".{file_name}.{}.partial", generate_uuid())))
+}
+
+fn encrypt_v3_path(req: StreamingEncryptRequest) -> Result<serde_json::Value, String> {
+    if req.output_path.exists() {
+        return Err("Output file already exists".to_string());
+    }
+    let input = File::open(&req.input_path).map_err(|error| error.to_string())?;
+    let total_bytes = input.metadata().map_err(|error| error.to_string())?.len();
+    let mut reader = BufReader::new(input);
+    let temp_path = streaming_temp_path(&req.output_path)?;
+    let result = (|| {
+        let output = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp_path)
+            .map_err(|error| error.to_string())?;
+        let mut writer = BufWriter::new(output);
+        let mut options = StreamingOptions {
+            chunk_size: req
+                .chunk_size
+                .unwrap_or(crate::core::streaming::DEFAULT_STREAM_CHUNK_SIZE),
+            compression: req.compression,
+            compression_level: req.compression_level,
+            total_bytes: Some(total_bytes),
+            max_bytes: req.max_bytes,
+            ..StreamingOptions::default()
+        };
+        let mime_type = req.mime_type.clone().or_else(|| {
+            req.original_name
+                .as_deref()
+                .or_else(|| req.input_path.file_name().and_then(|name| name.to_str()))
+                .and_then(infer_mime_type_from_filename)
+        });
+        let identity: MajikFileEncryptionIdentity = req.identity.into();
+        let recipients = req
+            .recipients
+            .into_iter()
+            .map(Into::into)
+            .collect::<Vec<_>>();
+        let encrypted = encrypt_reader_to_writer(
+            &mut reader,
+            &mut writer,
+            &identity,
+            &recipients,
+            req.original_name
+                .as_deref()
+                .or_else(|| req.input_path.file_name().and_then(|name| name.to_str())),
+            mime_type.as_deref(),
+            &mut options,
+        )
+        .map_err(|error| error.to_string())?;
+        writer.flush().map_err(|error| error.to_string())?;
+        writer
+            .get_ref()
+            .sync_all()
+            .map_err(|error| error.to_string())?;
+        drop(writer);
+        fs::rename(&temp_path, &req.output_path).map_err(|error| error.to_string())?;
+        serde_json::to_value(encrypted).map_err(|error| error.to_string())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temp_path);
+    }
+    result
+}
+
+fn v4_file_metadata(req: &StreamingEncryptRequest, original_size: u64) -> MjkbV4FileMetadata {
+    let name = req.original_name.clone().or_else(|| {
+        req.input_path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+    });
+    let mime_type = req
+        .mime_type
+        .clone()
+        .or_else(|| name.as_deref().and_then(infer_mime_type_from_filename));
+    MjkbV4FileMetadata {
+        name,
+        mime_type,
+        original_size,
+    }
+}
+
+fn v4_encrypt_options(
+    req: &StreamingEncryptRequest,
+) -> Result<MjkbV4ContainerEncryptOptions, String> {
+    if let Some(chunk_size) = req.chunk_size {
+        if chunk_size != crate::protocol::v4::MJKB_V4_CHUNK_SIZE_BYTES as usize {
+            return Err(format!(
+                "MJKB V4 uses a fixed {}-byte chunk size",
+                crate::protocol::v4::MJKB_V4_CHUNK_SIZE_BYTES
+            ));
+        }
+    }
+    Ok(MjkbV4ContainerEncryptOptions {
+        compression_applied: req.compression.unwrap_or(false),
+        stream: MjkbV4StreamOptions {
+            max_bytes: req.max_bytes,
+            compression_level: req.compression_level,
+            ..MjkbV4StreamOptions::default()
+        },
+    })
+}
+
+fn encrypt_v4_shared_path(req: StreamingEncryptRequest) -> Result<V4PathEncryptResult, String> {
+    if req.output_path.exists() {
+        return Err("Output file already exists".to_string());
+    }
+    let input = File::open(&req.input_path).map_err(|error| error.to_string())?;
+    let total_bytes = input.metadata().map_err(|error| error.to_string())?.len();
+    let mut reader = BufReader::new(input);
+    let file = v4_file_metadata(&req, total_bytes);
+    let options = v4_encrypt_options(&req)?;
+    let temp_path = streaming_temp_path(&req.output_path)?;
+    let result = (|| {
+        let output = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp_path)
+            .map_err(|error| error.to_string())?;
+        let mut writer = BufWriter::new(output);
+        let owner: MajikFileEncryptionIdentity = req.identity.into();
+        let recipients = req
+            .recipients
+            .into_iter()
+            .map(Into::into)
+            .collect::<Vec<MajikFileRecipient>>();
+        let encrypted = encrypt_mjkb_v4_shared_container(
+            &mut reader,
+            &mut writer,
+            MjkbV4SharedContainerEncryptInput {
+                owner: &owner,
+                recipients: &recipients,
+                file,
+            },
+            options,
+        )
+        .map_err(|error| error.to_string())?;
+        writer.flush().map_err(|error| error.to_string())?;
+        writer
+            .get_ref()
+            .sync_all()
+            .map_err(|error| error.to_string())?;
+        drop(writer);
+        publish_file_no_replace(&temp_path, &req.output_path)?;
+        Ok(V4PathEncryptResult {
+            format_version: MJKB_V4_FORMAT_VERSION,
+            distribution_mode: StreamingDistributionMode::Shared,
+            compression_applied: options.compression_applied,
+            original_bytes: encrypted.stream.original_bytes,
+            outputs: vec![V4PathEncryptOutput {
+                output_path: req.output_path.to_string_lossy().into_owned(),
+                recipient_fingerprint: None,
+                original_bytes: encrypted.stream.original_bytes,
+                transformed_stream_bytes: encrypted.stream.transformed_stream_bytes,
+                data_chunk_count: encrypted.stream.data_chunk_count,
+                content_digest: hex::encode(encrypted.stream.content_digest),
+            }],
+        })
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temp_path);
+    }
+    result
+}
+
+fn encrypt_v4_per_recipient_path(
+    req: StreamingEncryptRequest,
+) -> Result<V4PathEncryptResult, String> {
+    if req.output_path.exists() {
+        return Err("Output directory already exists".to_string());
+    }
+    let input = File::open(&req.input_path).map_err(|error| error.to_string())?;
+    let total_bytes = input.metadata().map_err(|error| error.to_string())?.len();
+    drop(input);
+    let file = v4_file_metadata(&req, total_bytes);
+    let options = v4_encrypt_options(&req)?;
+
+    let owner: MajikFileEncryptionIdentity = req.identity.into();
+    let mut identities = vec![owner];
+    identities.extend(req.recipients.into_iter().map(|recipient| {
+        let recipient: MajikFileRecipient = recipient.into();
+        MajikFileEncryptionIdentity {
+            public_key: recipient.public_key,
+            fingerprint: recipient.fingerprint,
+            ml_kem_public_key: recipient.ml_kem_public_key,
+        }
+    }));
+    if identities.len() > crate::protocol::v4::MJKB_V4_MAX_RECIPIENTS {
+        return Err(format!(
+            "MJKB V4 supports at most {} per-recipient outputs per operation",
+            crate::protocol::v4::MJKB_V4_MAX_RECIPIENTS
+        ));
+    }
+    let mut fingerprints = std::collections::HashSet::new();
+    for identity in &identities {
+        if !fingerprints.insert(identity.fingerprint.as_str()) {
+            return Err("Duplicate recipient identity fingerprint".to_string());
+        }
+    }
+
+    let temp_directory = streaming_temp_directory(&req.output_path)?;
+    let result = (|| {
+        fs::create_dir(&temp_directory).map_err(|error| error.to_string())?;
+        let mut outputs = Vec::with_capacity(identities.len());
+        let mut expected_digest: Option<[u8; 32]> = None;
+        for (index, identity) in identities.iter().enumerate() {
+            let input = File::open(&req.input_path).map_err(|error| error.to_string())?;
+            let mut reader = BufReader::new(input);
+            let file_name = format!("recipient-{:03}.mjkb", index + 1);
+            let staged_path = temp_directory.join(&file_name);
             let output = OpenOptions::new()
                 .write(true)
                 .create_new(true)
-                .open(&temp_path)
+                .open(&staged_path)
                 .map_err(|error| error.to_string())?;
             let mut writer = BufWriter::new(output);
-            let mut options = StreamingOptions {
-                chunk_size: req
-                    .chunk_size
-                    .unwrap_or(crate::core::streaming::DEFAULT_STREAM_CHUNK_SIZE),
-                compression: req.compression,
-                compression_level: req.compression_level,
-                total_bytes: Some(total_bytes),
-                max_bytes: req.max_bytes,
-                ..StreamingOptions::default()
-            };
-            let mime_type = req.mime_type.clone().or_else(|| {
-                req.original_name
-                    .as_deref()
-                    .or_else(|| req.input_path.file_name().and_then(|name| name.to_str()))
-                    .and_then(infer_mime_type_from_filename)
-            });
-            let identity: MajikFileEncryptionIdentity = req.identity.into();
-            let recipients = req
-                .recipients
-                .into_iter()
-                .map(Into::into)
-                .collect::<Vec<_>>();
-            let encrypted = encrypt_reader_to_writer(
+            let encrypted = encrypt_mjkb_v4_per_recipient_container(
                 &mut reader,
                 &mut writer,
-                &identity,
-                &recipients,
-                req.original_name
-                    .as_deref()
-                    .or_else(|| req.input_path.file_name().and_then(|name| name.to_str())),
-                mime_type.as_deref(),
-                &mut options,
+                MjkbV4PerRecipientContainerEncryptInput {
+                    recipient: identity,
+                    file: &file,
+                },
+                options,
             )
             .map_err(|error| error.to_string())?;
             writer.flush().map_err(|error| error.to_string())?;
@@ -418,74 +662,292 @@ pub async fn cmd_encrypt_file_streaming(
                 .sync_all()
                 .map_err(|error| error.to_string())?;
             drop(writer);
-            fs::rename(&temp_path, &req.output_path).map_err(|error| error.to_string())?;
-            Ok(encrypted)
-        })();
-        if result.is_err() {
-            let _ = fs::remove_file(&temp_path);
+            match expected_digest {
+                Some(expected) if expected != encrypted.stream.content_digest => {
+                    return Err(
+                        "Input content changed between per-recipient encryption passes".to_string(),
+                    );
+                }
+                None => expected_digest = Some(encrypted.stream.content_digest),
+                _ => {}
+            }
+            outputs.push(V4PathEncryptOutput {
+                output_path: req
+                    .output_path
+                    .join(&file_name)
+                    .to_string_lossy()
+                    .into_owned(),
+                recipient_fingerprint: Some(identity.fingerprint.clone()),
+                original_bytes: encrypted.stream.original_bytes,
+                transformed_stream_bytes: encrypted.stream.transformed_stream_bytes,
+                data_chunk_count: encrypted.stream.data_chunk_count,
+                content_digest: hex::encode(encrypted.stream.content_digest),
+            });
         }
-        result
+        fs::rename(&temp_directory, &req.output_path).map_err(|error| error.to_string())?;
+        Ok(V4PathEncryptResult {
+            format_version: MJKB_V4_FORMAT_VERSION,
+            distribution_mode: StreamingDistributionMode::PerRecipient,
+            compression_applied: options.compression_applied,
+            original_bytes: total_bytes,
+            outputs,
+        })
+    })();
+    if result.is_err() {
+        let _ = fs::remove_dir_all(&temp_directory);
+    }
+    result
+}
+
+fn encrypt_v4_path(
+    req: StreamingEncryptRequest,
+    mode: StreamingDistributionMode,
+) -> Result<serde_json::Value, String> {
+    let result = match mode {
+        StreamingDistributionMode::Shared => encrypt_v4_shared_path(req)?,
+        StreamingDistributionMode::PerRecipient => encrypt_v4_per_recipient_path(req)?,
+    };
+    serde_json::to_value(result).map_err(|error| error.to_string())
+}
+
+/// File-path encryption keeps file contents in native Rust rather than passing
+/// a byte array through Tauri IPC. Missing formatVersion preserves the V3
+/// request and response contract; V4 is an explicit opt-in.
+#[tauri::command]
+pub async fn cmd_encrypt_file_streaming(
+    req: StreamingEncryptRequest,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let format_version = req
+            .format_version
+            .unwrap_or(crate::core::crypto::constants::MJKB_VERSION_STREAMING);
+        match format_version {
+            crate::core::crypto::constants::MJKB_VERSION_STREAMING => {
+                if req.distribution_mode.is_some() {
+                    return Err("distributionMode is only supported for MJKB V4".to_string());
+                }
+                encrypt_v3_path(req)
+            }
+            MJKB_V4_FORMAT_VERSION => {
+                let mode = req
+                    .distribution_mode
+                    .unwrap_or(StreamingDistributionMode::Shared);
+                encrypt_v4_path(req, mode)
+            }
+            other => Err(format!(
+                "Unsupported requested MJKB format version: {other}"
+            )),
+        }
     })
     .await
     .map_err(|error| error.to_string())?
 }
 
-/// Decrypt a file path with automatic MJKB version detection.
-///
-/// V3 is decrypted incrementally. V1/v2 retain their legacy whole-buffer
-/// AES-GCM format and are passed through MajikFile's existing decoder.
+struct FilePathV4StagingSink {
+    writer: Option<BufWriter<File>>,
+    committed: bool,
+    aborted: bool,
+}
+
+impl FilePathV4StagingSink {
+    fn new(writer: BufWriter<File>) -> Self {
+        Self {
+            writer: Some(writer),
+            committed: false,
+            aborted: false,
+        }
+    }
+
+    fn into_writer(mut self) -> Result<BufWriter<File>, String> {
+        if !self.committed || self.aborted {
+            return Err("MJKB V4 plaintext staging did not commit".to_string());
+        }
+        self.writer
+            .take()
+            .ok_or_else(|| "MJKB V4 plaintext staging writer is unavailable".to_string())
+    }
+}
+
+impl MjkbV4StagingSink for FilePathV4StagingSink {
+    fn write(&mut self, bytes: &[u8]) -> crate::core::error::Result<()> {
+        use crate::core::error::MajikFileError;
+        self.writer
+            .as_mut()
+            .ok_or_else(|| {
+                MajikFileError::decryption_failed("MJKB V4 staging writer is closed", None)
+            })?
+            .write_all(bytes)
+            .map_err(|error| {
+                MajikFileError::decryption_failed(
+                    "Unable to write quarantined MJKB V4 plaintext",
+                    Some(Box::new(error)),
+                )
+            })
+    }
+
+    fn commit(&mut self) -> crate::core::error::Result<()> {
+        use crate::core::error::MajikFileError;
+        let writer = self.writer.as_mut().ok_or_else(|| {
+            MajikFileError::decryption_failed("MJKB V4 staging writer is closed", None)
+        })?;
+        writer.flush().map_err(|error| {
+            MajikFileError::decryption_failed(
+                "Unable to flush quarantined MJKB V4 plaintext",
+                Some(Box::new(error)),
+            )
+        })?;
+        writer.get_ref().sync_all().map_err(|error| {
+            MajikFileError::decryption_failed(
+                "Unable to sync quarantined MJKB V4 plaintext",
+                Some(Box::new(error)),
+            )
+        })?;
+        self.committed = true;
+        Ok(())
+    }
+
+    fn abort(&mut self, _reason: &crate::core::error::MajikFileError) {
+        if let Some(writer) = self.writer.as_mut() {
+            let _ = writer.flush();
+            let _ = writer.get_ref().set_len(0);
+        }
+        self.aborted = true;
+        self.committed = false;
+    }
+}
+
+fn decrypt_v4_from_reader<R: Read + Seek>(
+    reader: &mut R,
+    body_len: u64,
+    writer: BufWriter<File>,
+    fingerprint: &str,
+    ml_kem_secret_key: &[u8],
+    max_bytes: Option<u64>,
+) -> Result<(FilePathDecryptResult, BufWriter<File>), String> {
+    let mut limited_reader = reader.take(body_len);
+    let mut header_bytes = [0u8; MJKB_V4_HEADER_BYTES];
+    limited_reader
+        .read_exact(&mut header_bytes)
+        .map_err(|error| format!("Unable to read MJKB V4 header: {error}"))?;
+    let header = parse_mjkb_v4_header(&header_bytes).map_err(|error| error.to_string())?;
+    let payload_len = usize::try_from(header.payload_length)
+        .map_err(|_| "MJKB V4 metadata payload length exceeds platform limits".to_string())?;
+    if payload_len == 0 || payload_len > MJKB_V4_MAX_PAYLOAD_BYTES {
+        return Err("MJKB V4 metadata payload length is outside the supported range".to_string());
+    }
+    let mut payload_bytes = vec![0u8; payload_len];
+    limited_reader
+        .read_exact(&mut payload_bytes)
+        .map_err(|error| format!("Unable to read MJKB V4 metadata payload: {error}"))?;
+    let metadata =
+        parse_mjkb_v4_metadata(&header_bytes, &payload_bytes).map_err(|error| error.to_string())?;
+    let mut replayed_reader = Cursor::new(metadata.encoded.bytes.clone()).chain(limited_reader);
+
+    let identity = MjkbV4DecryptIdentity::new(fingerprint, ml_kem_secret_key);
+    let mut staging = FilePathV4StagingSink::new(writer);
+    let decrypted = match metadata.payload.mode {
+        MjkbV4DistributionMode::Shared => decrypt_mjkb_v4_shared_container(
+            &mut replayed_reader,
+            &mut staging,
+            identity,
+            MjkbV4DecryptOptions {
+                max_bytes,
+                max_transformed_bytes: Some(body_len),
+                ..MjkbV4DecryptOptions::default()
+            },
+        ),
+        MjkbV4DistributionMode::PerRecipient => decrypt_mjkb_v4_per_recipient_container(
+            &mut replayed_reader,
+            &mut staging,
+            identity,
+            MjkbV4DecryptOptions {
+                max_bytes,
+                max_transformed_bytes: Some(body_len),
+                ..MjkbV4DecryptOptions::default()
+            },
+        ),
+    }
+    .map_err(|error| error.to_string())?;
+
+    let distribution_mode = match decrypted.metadata.payload.mode {
+        MjkbV4DistributionMode::Shared => "shared",
+        MjkbV4DistributionMode::PerRecipient => "perRecipient",
+    }
+    .to_string();
+    let file_path_result = FilePathDecryptResult {
+        format_version: MJKB_V4_FORMAT_VERSION,
+        original_bytes: decrypted.original_bytes,
+        file_hash: hex::encode(decrypted.content_digest),
+        original_name: decrypted.metadata.payload.file.name,
+        mime_type: decrypted.metadata.payload.file.mime_type,
+        chunks: Some(decrypted.data_chunk_count),
+        distribution_mode: Some(distribution_mode),
+        transformed_stream_bytes: Some(decrypted.transformed_stream_bytes),
+        data_chunk_count: Some(decrypted.data_chunk_count),
+        content_digest: Some(hex::encode(decrypted.content_digest)),
+    };
+    let writer = staging.into_writer()?;
+    Ok((file_path_result, writer))
+}
+
 #[tauri::command]
 pub async fn cmd_decrypt_file_streaming(
     req: StreamingDecryptRequest,
 ) -> Result<FilePathDecryptResult, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        if req.output_path.exists() {
-            return Err("Output file already exists".to_string());
-        }
-        let input = File::open(&req.input_path).map_err(|error| error.to_string())?;
-        let file_len = input.metadata().map_err(|error| error.to_string())?.len();
-        let mut reader = BufReader::new(input);
-        let mut prefix = [0u8; 5];
-        reader
-            .read_exact(&mut prefix)
-            .map_err(|error| format!("Unable to read MJKB header: {error}"))?;
-        if &prefix[..4] != b"MJKB" {
-            return Err("Input does not have MJKB magic bytes".to_string());
-        }
-        let format_version = prefix[4];
-        reader
-            .seek(SeekFrom::Start(0))
+    tauri::async_runtime::spawn_blocking(move || decrypt_file_path(req))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+fn decrypt_file_path(req: StreamingDecryptRequest) -> Result<FilePathDecryptResult, String> {
+    if req.output_path.exists() {
+        return Err("Output file already exists".to_string());
+    }
+    let input = File::open(&req.input_path).map_err(|error| error.to_string())?;
+    let file_len = input.metadata().map_err(|error| error.to_string())?.len();
+    let mut reader = BufReader::new(input);
+    let secret = Zeroizing::new(req.ml_kem_secret_key);
+    let mut prefix = [0u8; 5];
+    reader
+        .read_exact(&mut prefix)
+        .map_err(|error| format!("Unable to read MJKB header: {error}"))?;
+    if &prefix[..4] != b"MJKB" {
+        return Err("Input does not have MJKB magic bytes".to_string());
+    }
+    let format_version = prefix[4];
+    reader
+        .seek(SeekFrom::Start(0))
+        .map_err(|error| error.to_string())?;
+
+    let temp_path = streaming_temp_path(&req.output_path)?;
+    let result = (|| {
+        let output = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp_path)
             .map_err(|error| error.to_string())?;
+        let mut writer = BufWriter::new(output);
 
-        let temp_path = streaming_temp_path(&req.output_path)?;
-        let result = (|| {
-            let output = OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&temp_path)
-                .map_err(|error| error.to_string())?;
-            let mut writer = BufWriter::new(output);
-            let secret = Zeroizing::new(req.ml_kem_secret_key);
-            let identity = MajikFileDecryptIdentity::new(&req.fingerprint, secret.as_slice());
-
-            let decrypted_result = match format_version {
-                crate::core::crypto::constants::MJKB_VERSION_STREAMING => {
-                    let body_len = mjkb_content_len(&mut reader, file_len)?;
-                    reader
-                        .seek(SeekFrom::Start(0))
-                        .map_err(|error| error.to_string())?;
-                    let mut limited_reader = reader.take(body_len);
-                    let mut options = StreamingOptions {
-                        max_bytes: req.max_bytes,
-                        ..StreamingOptions::default()
-                    };
-                    let decrypted = decrypt_reader_to_writer(
-                        &mut limited_reader,
-                        &mut writer,
-                        identity,
-                        &mut options,
-                    )
+        let (decrypted_result, mut writer) = match format_version {
+            crate::core::crypto::constants::MJKB_VERSION_STREAMING => {
+                let body_len = mjkb_content_len(&mut reader, file_len)?;
+                reader
+                    .seek(SeekFrom::Start(0))
                     .map_err(|error| error.to_string())?;
+                let mut limited_reader = reader.take(body_len);
+                let identity = MajikFileDecryptIdentity::new(&req.fingerprint, secret.as_slice());
+                let mut options = StreamingOptions {
+                    max_bytes: req.max_bytes,
+                    ..StreamingOptions::default()
+                };
+                let decrypted = decrypt_reader_to_writer(
+                    &mut limited_reader,
+                    &mut writer,
+                    identity,
+                    &mut options,
+                )
+                .map_err(|error| error.to_string())?;
+                (
                     FilePathDecryptResult {
                         format_version,
                         original_bytes: decrypted.original_bytes,
@@ -493,29 +955,37 @@ pub async fn cmd_decrypt_file_streaming(
                         original_name: decrypted.original_name,
                         mime_type: decrypted.mime_type,
                         chunks: Some(decrypted.chunks),
-                    }
+                        distribution_mode: None,
+                        transformed_stream_bytes: None,
+                        data_chunk_count: None,
+                        content_digest: None,
+                    },
+                    writer,
+                )
+            }
+            crate::core::crypto::constants::MJKB_VERSION_LEGACY
+            | crate::core::crypto::constants::MJKB_VERSION => {
+                reader
+                    .seek(SeekFrom::Start(0))
+                    .map_err(|error| error.to_string())?;
+                let mut encrypted = Vec::new();
+                reader
+                    .read_to_end(&mut encrypted)
+                    .map_err(|error| error.to_string())?;
+                let identity = MajikFileDecryptIdentity::new(&req.fingerprint, secret.as_slice());
+                let decrypted =
+                    MajikFile::decrypt_with_metadata_from(&encrypted, identity, None, None)
+                        .map_err(|error| error.to_string())?;
+                if req
+                    .max_bytes
+                    .is_some_and(|maximum| decrypted.bytes.len() as u64 > maximum)
+                {
+                    return Err("Decrypted output exceeds configured maximum".to_string());
                 }
-                crate::core::crypto::constants::MJKB_VERSION_LEGACY
-                | crate::core::crypto::constants::MJKB_VERSION => {
-                    reader
-                        .seek(SeekFrom::Start(0))
-                        .map_err(|error| error.to_string())?;
-                    let mut encrypted = Vec::new();
-                    reader
-                        .read_to_end(&mut encrypted)
-                        .map_err(|error| error.to_string())?;
-                    let decrypted =
-                        MajikFile::decrypt_with_metadata_from(&encrypted, identity, None, None)
-                            .map_err(|error| error.to_string())?;
-                    if req
-                        .max_bytes
-                        .is_some_and(|maximum| decrypted.bytes.len() as u64 > maximum)
-                    {
-                        return Err("Decrypted output exceeds configured maximum".to_string());
-                    }
-                    writer
-                        .write_all(&decrypted.bytes)
-                        .map_err(|error| error.to_string())?;
+                writer
+                    .write_all(&decrypted.bytes)
+                    .map_err(|error| error.to_string())?;
+                (
                     FilePathDecryptResult {
                         format_version,
                         original_bytes: decrypted.bytes.len() as u64,
@@ -523,25 +993,370 @@ pub async fn cmd_decrypt_file_streaming(
                         original_name: decrypted.original_name,
                         mime_type: decrypted.mime_type,
                         chunks: None,
-                    }
-                }
-                other => return Err(format!("Unsupported MJKB format version: {other}")),
-            };
+                        distribution_mode: None,
+                        transformed_stream_bytes: None,
+                        data_chunk_count: None,
+                        content_digest: None,
+                    },
+                    writer,
+                )
+            }
+            MJKB_V4_FORMAT_VERSION => {
+                let body_len = mjkb_content_len(&mut reader, file_len)?;
+                reader
+                    .seek(SeekFrom::Start(0))
+                    .map_err(|error| error.to_string())?;
+                decrypt_v4_from_reader(
+                    &mut reader,
+                    body_len,
+                    writer,
+                    &req.fingerprint,
+                    secret.as_slice(),
+                    req.max_bytes,
+                )?
+            }
+            other => return Err(format!("Unsupported MJKB format version: {other}")),
+        };
 
-            writer.flush().map_err(|error| error.to_string())?;
-            writer
-                .get_ref()
-                .sync_all()
-                .map_err(|error| error.to_string())?;
-            drop(writer);
+        writer.flush().map_err(|error| error.to_string())?;
+        writer
+            .get_ref()
+            .sync_all()
+            .map_err(|error| error.to_string())?;
+        drop(writer);
+        if format_version == MJKB_V4_FORMAT_VERSION {
+            publish_file_no_replace(&temp_path, &req.output_path)?;
+        } else {
             fs::rename(&temp_path, &req.output_path).map_err(|error| error.to_string())?;
-            Ok(decrypted_result)
-        })();
-        if result.is_err() {
-            let _ = fs::remove_file(&temp_path);
         }
-        result
-    })
-    .await
-    .map_err(|error| error.to_string())?
+        Ok(decrypted_result)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temp_path);
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::crypto::crypto_provider::generate_ml_kem_keypair;
+    use std::fs;
+
+    fn test_identity(label: &str) -> (EncryptionIdentityPayload, Vec<u8>) {
+        let keypair = generate_ml_kem_keypair();
+        (
+            EncryptionIdentityPayload {
+                public_key: format!("tauri-test-public-{label}"),
+                fingerprint: format!("tauri-test-fingerprint-{label}"),
+                ml_kem_public_key: keypair.public_key,
+            },
+            keypair.secret_key.to_vec(),
+        )
+    }
+
+    fn test_workspace() -> PathBuf {
+        let path = std::env::temp_dir().join(format!("majik-file-tauri-test-{}", generate_uuid()));
+        fs::create_dir_all(&path).expect("create Tauri test workspace");
+        path
+    }
+
+    fn encrypt_request(
+        input_path: PathBuf,
+        output_path: PathBuf,
+        identity: EncryptionIdentityPayload,
+        recipients: Vec<RecipientPayload>,
+        mode: StreamingDistributionMode,
+    ) -> StreamingEncryptRequest {
+        StreamingEncryptRequest {
+            input_path,
+            output_path,
+            identity,
+            recipients,
+            original_name: Some("large-test.bin".to_string()),
+            mime_type: Some("application/octet-stream".to_string()),
+            compression: Some(false),
+            compression_level: None,
+            chunk_size: Some(crate::protocol::v4::MJKB_V4_CHUNK_SIZE_BYTES as usize),
+            max_bytes: Some(16 * 1024 * 1024),
+            format_version: Some(MJKB_V4_FORMAT_VERSION),
+            distribution_mode: Some(mode),
+        }
+    }
+
+    fn recipient_payload(identity: EncryptionIdentityPayload) -> RecipientPayload {
+        RecipientPayload {
+            fingerprint: identity.fingerprint,
+            public_key: identity.public_key,
+            ml_kem_public_key: identity.ml_kem_public_key,
+        }
+    }
+
+    fn decrypt_request(
+        input_path: PathBuf,
+        output_path: PathBuf,
+        fingerprint: String,
+        secret: Vec<u8>,
+    ) -> StreamingDecryptRequest {
+        StreamingDecryptRequest {
+            input_path,
+            output_path,
+            fingerprint,
+            ml_kem_secret_key: secret,
+            max_bytes: Some(16 * 1024 * 1024),
+        }
+    }
+
+    #[test]
+    fn old_frontend_encrypt_payload_defaults_to_v3() {
+        let value = serde_json::json!({
+            "inputPath": "input.bin",
+            "outputPath": "output.mjkb",
+            "identity": {
+                "publicKey": "public",
+                "fingerprint": "fingerprint",
+                "mlKemPublicKey": [1, 2, 3]
+            }
+        });
+        let request: StreamingEncryptRequest =
+            serde_json::from_value(value).expect("legacy request remains deserializable");
+        assert_eq!(request.format_version, None);
+        assert_eq!(request.distribution_mode, None);
+    }
+
+    #[test]
+    fn omitted_format_version_preserves_v3_path_encryption_and_decryption() {
+        let workspace = test_workspace();
+        let input_path = workspace.join("source-v3.bin");
+        let source = vec![0x62u8; 128 * 1024 + 13];
+        fs::write(&input_path, &source).expect("write source");
+        let (owner, owner_secret) = test_identity("v3-owner");
+        let fingerprint = owner.fingerprint.clone();
+        let output_path = workspace.join("source-v3.mjkb");
+
+        let request = StreamingEncryptRequest {
+            input_path,
+            output_path: output_path.clone(),
+            identity: owner,
+            recipients: Vec::new(),
+            original_name: Some("source-v3.bin".to_string()),
+            mime_type: Some("application/octet-stream".to_string()),
+            compression: Some(false),
+            compression_level: None,
+            chunk_size: None,
+            max_bytes: Some(1024 * 1024),
+            format_version: None,
+            distribution_mode: None,
+        };
+        let encrypted = encrypt_v3_path(request).expect("default V3 encryption succeeds");
+        assert_eq!(encrypted["isGroup"], false);
+        assert_eq!(
+            fs::read(&output_path).unwrap()[4],
+            crate::core::crypto::constants::MJKB_VERSION_STREAMING
+        );
+
+        let plaintext_path = workspace.join("source-v3-plain.bin");
+        let decrypted = decrypt_file_path(decrypt_request(
+            output_path,
+            plaintext_path.clone(),
+            fingerprint,
+            owner_secret,
+        ))
+        .expect("V3 path decryption succeeds");
+        assert_eq!(
+            decrypted.format_version,
+            crate::core::crypto::constants::MJKB_VERSION_STREAMING
+        );
+        assert_eq!(fs::read(plaintext_path).unwrap(), source);
+        fs::remove_dir_all(workspace).expect("remove workspace");
+    }
+
+    #[test]
+    fn v4_shared_path_roundtrips_for_owner_and_recipient() {
+        let workspace = test_workspace();
+        let input_path = workspace.join("source.bin");
+        let source = (0..(2 * 1024 * 1024 + 37))
+            .map(|index| (index % 251) as u8)
+            .collect::<Vec<_>>();
+        fs::write(&input_path, &source).expect("write source");
+        let (owner, owner_secret) = test_identity("owner");
+        let (recipient, recipient_secret) = test_identity("recipient");
+        let owner_fingerprint = owner.fingerprint.clone();
+        let recipient_fingerprint = recipient.fingerprint.clone();
+        let output_path = workspace.join("shared.mjkb");
+
+        let encrypted = encrypt_v4_path(
+            encrypt_request(
+                input_path,
+                output_path.clone(),
+                owner,
+                vec![recipient_payload(recipient)],
+                StreamingDistributionMode::Shared,
+            ),
+            StreamingDistributionMode::Shared,
+        )
+        .expect("V4 shared path encryption succeeds");
+        assert_eq!(encrypted["formatVersion"], MJKB_V4_FORMAT_VERSION);
+        assert_eq!(encrypted["outputs"].as_array().unwrap().len(), 1);
+
+        for (label, fingerprint, secret) in [
+            ("owner", owner_fingerprint, owner_secret),
+            ("recipient", recipient_fingerprint, recipient_secret),
+        ] {
+            let plaintext_path = workspace.join(format!("{label}.bin"));
+            let decrypted = decrypt_file_path(decrypt_request(
+                output_path.clone(),
+                plaintext_path.clone(),
+                fingerprint,
+                secret,
+            ))
+            .expect("each shared recipient decrypts");
+            assert_eq!(decrypted.format_version, MJKB_V4_FORMAT_VERSION);
+            assert_eq!(
+                decrypted.content_digest.as_deref(),
+                Some(decrypted.file_hash.as_str())
+            );
+            assert_eq!(fs::read(plaintext_path).unwrap(), source);
+        }
+        fs::remove_dir_all(workspace).expect("remove workspace");
+    }
+
+    #[test]
+    fn v4_per_recipient_path_stages_all_outputs_before_publish() {
+        let workspace = test_workspace();
+        let input_path = workspace.join("source.bin");
+        let source = vec![0x5au8; 1024 * 1024 + 19];
+        fs::write(&input_path, &source).expect("write source");
+        let (owner, owner_secret) = test_identity("owner");
+        let (recipient, recipient_secret) = test_identity("recipient");
+        let owner_fingerprint = owner.fingerprint.clone();
+        let recipient_fingerprint = recipient.fingerprint.clone();
+        let output_directory = workspace.join("distribution");
+
+        let encrypted = encrypt_v4_path(
+            encrypt_request(
+                input_path,
+                output_directory.clone(),
+                owner,
+                vec![recipient_payload(recipient)],
+                StreamingDistributionMode::PerRecipient,
+            ),
+            StreamingDistributionMode::PerRecipient,
+        )
+        .expect("per-recipient V4 encryption succeeds");
+        let outputs = encrypted["outputs"].as_array().unwrap();
+        assert_eq!(outputs.len(), 2);
+        assert!(output_directory.is_dir());
+
+        for (index, (fingerprint, secret)) in [
+            (owner_fingerprint, owner_secret),
+            (recipient_fingerprint, recipient_secret),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let encrypted_path =
+                PathBuf::from(outputs[index]["outputPath"].as_str().expect("output path"));
+            let plaintext_path = workspace.join(format!("recipient-{index}.bin"));
+            decrypt_file_path(decrypt_request(
+                encrypted_path,
+                plaintext_path.clone(),
+                fingerprint,
+                secret,
+            ))
+            .expect("per-recipient container decrypts");
+            assert_eq!(fs::read(plaintext_path).unwrap(), source);
+        }
+        fs::remove_dir_all(workspace).expect("remove workspace");
+    }
+
+    #[test]
+    fn v4_authentication_failure_never_publishes_plaintext() {
+        let workspace = test_workspace();
+        let input_path = workspace.join("source.bin");
+        fs::write(&input_path, vec![0x31u8; 1024 * 1024 + 5]).expect("write source");
+        let (owner, owner_secret) = test_identity("owner");
+        let fingerprint = owner.fingerprint.clone();
+        let output_path = workspace.join("source.mjkb");
+        encrypt_v4_path(
+            encrypt_request(
+                input_path,
+                output_path.clone(),
+                owner,
+                Vec::new(),
+                StreamingDistributionMode::Shared,
+            ),
+            StreamingDistributionMode::Shared,
+        )
+        .expect("encrypt source");
+        let original_container = fs::read(&output_path).expect("read container");
+
+        let (_, wrong_secret) = test_identity("wrong-key");
+        let wrong_plaintext = workspace.join("wrong-key-plaintext.bin");
+        assert!(decrypt_file_path(decrypt_request(
+            output_path.clone(),
+            wrong_plaintext.clone(),
+            fingerprint.clone(),
+            wrong_secret,
+        ))
+        .is_err());
+        assert!(!wrong_plaintext.exists());
+
+        let mut tampered = original_container.clone();
+        *tampered.last_mut().expect("manifest exists") ^= 1;
+        fs::write(&output_path, tampered).expect("tamper final manifest");
+        let plaintext_path = workspace.join("must-not-exist.bin");
+        assert!(decrypt_file_path(decrypt_request(
+            output_path.clone(),
+            plaintext_path.clone(),
+            fingerprint.clone(),
+            owner_secret.clone(),
+        ))
+        .is_err());
+        assert!(!plaintext_path.exists());
+
+        let truncated_path = workspace.join("truncated.mjkb");
+        let mut truncated = original_container;
+        truncated.pop();
+        fs::write(&truncated_path, truncated).expect("truncate container");
+        let truncated_plaintext = workspace.join("truncated-plaintext.bin");
+        assert!(decrypt_file_path(decrypt_request(
+            truncated_path,
+            truncated_plaintext.clone(),
+            fingerprint,
+            owner_secret,
+        ))
+        .is_err());
+        assert!(!truncated_plaintext.exists());
+        assert!(fs::read_dir(&workspace).unwrap().all(|entry| !entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .ends_with(".partial")));
+        fs::remove_dir_all(workspace).expect("remove workspace");
+    }
+
+    #[test]
+    fn v4_size_limit_failure_cleans_staging_output() {
+        let workspace = test_workspace();
+        let input_path = workspace.join("source.bin");
+        fs::write(&input_path, vec![0x44u8; 1024 * 1024 + 7]).expect("write source");
+        let (owner, _) = test_identity("owner");
+        let mut request = encrypt_request(
+            input_path,
+            workspace.join("too-small.mjkb"),
+            owner,
+            Vec::new(),
+            StreamingDistributionMode::Shared,
+        );
+        request.max_bytes = Some(1024);
+        assert!(encrypt_v4_path(request, StreamingDistributionMode::Shared).is_err());
+        assert!(!workspace.join("too-small.mjkb").exists());
+        assert!(fs::read_dir(&workspace).unwrap().all(|entry| !entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .ends_with(".partial")));
+        fs::remove_dir_all(workspace).expect("remove workspace");
+    }
 }
