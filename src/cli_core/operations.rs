@@ -15,9 +15,7 @@ use crate::core::error::MajikFileError;
 use crate::core::streaming::{
     decrypt_reader_to_writer, encrypt_reader_to_writer, StreamingOptions,
 };
-use crate::core::types::{
-    MajikFileDecryptIdentity, MajikFileEncryptionIdentity, MjkbPayloadV3,
-};
+use crate::core::types::{MajikFileDecryptIdentity, MajikFileEncryptionIdentity, MjkbPayloadV3};
 use crate::core::utils::{infer_mime_type_from_filename, sha256_hex, should_compress_mime};
 use crate::majik_file::MajikFile;
 use crate::protocol::v4::{
