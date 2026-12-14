@@ -35,7 +35,8 @@ use crate::protocol::v4::{
     MjkbV4StreamOptions,
 };
 
-const DEFAULT_MAX_SIGNATURE_BYTES: usize = 1024 * 1024;
+const MAX_SIGNATURE_BYTES_LIMIT: usize = 1024 * 1024;
+const DEFAULT_MAX_SIGNATURE_BYTES: usize = MAX_SIGNATURE_BYTES_LIMIT;
 const MAX_LEGACY_JSON_PAYLOAD_BYTES: usize = 1024 * 1024;
 const DEFAULT_SOURCE_OVERHEAD_BYTES: u64 = 2 * 1024 * 1024;
 const V3_MANIFEST_TRAILER_BYTES: u64 = 4 + 56 + 16;
@@ -371,6 +372,7 @@ fn source_hashes<R: Read + Seek>(
 
 fn prepare_source_envelope<R: Read + Seek>(
     source: &mut R,
+    max_source_bytes: u64,
     max_signature_bytes: usize,
     min_container_len: u64,
 ) -> Result<SourceEnvelope> {
@@ -381,6 +383,12 @@ fn prepare_source_envelope<R: Read + Seek>(
     if artifact_len < min_container_len {
         return Err(MajikFileError::format_error(
             "MJKB migration source is too short",
+        ));
+    }
+    if artifact_len > max_source_bytes {
+        return Err(MajikFileError::size_exceeded(
+            usize::try_from(artifact_len).unwrap_or(usize::MAX),
+            usize::try_from(max_source_bytes).unwrap_or(usize::MAX),
         ));
     }
 
@@ -469,6 +477,11 @@ fn effective_limits(options: &MigrationOptions<'_>) -> Result<(u64, u64, u64, u6
         ));
     }
 
+    if options.max_signature_bytes > MAX_SIGNATURE_BYTES_LIMIT {
+        return Err(MajikFileError::invalid_input(
+            "maxSignatureBytes cannot exceed the hard 1 MiB migration limit",
+        ));
+    }
     let max_signature_bytes = u64::try_from(options.max_signature_bytes)
         .map_err(|_| MajikFileError::invalid_input("maxSignatureBytes exceeds u64"))?;
     let default_source_limit = max_bytes
@@ -953,15 +966,10 @@ pub fn migrate_to_v4<R: Read + Seek + Send, S: MigrationSink>(
             effective_limits(options)?;
         let envelope = prepare_source_envelope(
             source,
+            max_source_bytes,
             options.max_signature_bytes,
             (MJKB_HEADER_LEN + 2) as u64,
         )?;
-        if envelope.artifact_len > max_source_bytes {
-            return Err(MajikFileError::size_exceeded(
-                usize::try_from(envelope.artifact_len).unwrap_or(usize::MAX),
-                usize::try_from(max_source_bytes).unwrap_or(usize::MAX),
-            ));
-        }
 
         let version = source_version(source)?;
         let (source_artifact_sha256, source_container_sha256) = source_hashes(source, &envelope)?;
@@ -1406,6 +1414,24 @@ mod tests {
         let (result, sink) = run_migration(&oversized_payload, &owner, None);
         assert!(result.is_err());
         assert!(sink.aborted);
+    }
+
+    #[test]
+    fn signature_limit_cannot_be_raised_above_the_hard_cap() {
+        let owner = identity("signature-hard-cap");
+        let source = legacy_single(MJKB_VERSION, &owner.encryption, b"bounded metadata");
+        let mut input = Cursor::new(source);
+        let mut sink = MemorySink::default();
+        let mut options = MigrationOptions::new(
+            MajikFileDecryptIdentity::new(&owner.encryption.fingerprint, &owner.secret),
+            &owner.encryption,
+        );
+        options.max_signature_bytes = MAX_SIGNATURE_BYTES_LIMIT + 1;
+
+        assert!(migrate_to_v4(&mut input, &mut sink, &options).is_err());
+        assert!(!sink.committed);
+        assert!(sink.aborted);
+        assert!(sink.bytes.is_empty());
     }
 
     #[test]
