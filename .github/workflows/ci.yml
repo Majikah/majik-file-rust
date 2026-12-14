@@ -88,7 +88,9 @@ jobs:
             cd ts-sdk
             node .generate-mjkb-interop-identity.mjs \
               "$RUNNER_TEMP/majik-file-v4-interop/owner.mjkkey" \
-              "$RUNNER_TEMP/majik-file-v4-interop/identity.json"
+              "$RUNNER_TEMP/majik-file-v4-interop/owner-identity.json" \
+              "$RUNNER_TEMP/majik-file-v4-interop/participant.mjkkey" \
+              "$RUNNER_TEMP/majik-file-v4-interop/participant-identity.json"
           )
 
       - uses: dtolnay/rust-toolchain@stable
@@ -99,7 +101,9 @@ jobs:
         env:
           MAJIK_FILE_TS_CLI: ${{ github.workspace }}/ts-sdk/dist/cli/index.js
           MAJIK_FILE_TS_KEY: ${{ runner.temp }}/majik-file-v4-interop/owner.mjkkey
-          MAJIK_FILE_INTEROP_IDENTITY: ${{ runner.temp }}/majik-file-v4-interop/identity.json
+          MAJIK_FILE_INTEROP_IDENTITY: ${{ runner.temp }}/majik-file-v4-interop/owner-identity.json
+          MAJIK_FILE_INTEROP_RECIPIENT_KEY: ${{ runner.temp }}/majik-file-v4-interop/participant.mjkkey
+          MAJIK_FILE_INTEROP_RECIPIENT_IDENTITY: ${{ runner.temp }}/majik-file-v4-interop/participant-identity.json
           MAJIK_FILE_INTEROP_WORKDIR: ${{ runner.temp }}/majik-file-v4-interop/outputs
           MAJIK_FILE_PASSPHRASE: "CI-only-interoperability-passphrase-2026-12-13"
         run: cargo test --locked --test mjkb_v4_typescript_cli_compat -- --ignored --nocapture
