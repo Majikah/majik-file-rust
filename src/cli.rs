@@ -19,6 +19,7 @@ const AFTER_HELP: &str = "\
 Quick start:
   mjkb encrypt ./report.pdf --key ./owner.mjkkey
   mjkb decrypt ./report.pdf.mjkb --key ./recipient.mjkkey
+  mjkb migrate ./legacy.mjkb --source-key ./source.mjkkey
   mjkb inspect ./report.pdf.mjkb
   mjkb validate ./report.pdf.mjkb
   mjkb algorithms
@@ -40,7 +41,7 @@ Exit codes: 0 success Â· 1 operation failed Â· 2 usage error Â· 130 cancel
 #[command(
     name = "mjkb",
     version,
-    about = "Majik File CLI â encrypt, decrypt, inspect and validate MJKB containers.",
+    about = "Majik File CLI â encrypt, decrypt, migrate, inspect and validate MJKB containers.",
     after_help = AFTER_HELP,
     arg_required_else_help = true
 )]
@@ -93,6 +94,7 @@ where
     match cli.command {
         Commands::Encrypt(args) => execute(json, || operations::run_encrypt(&args)),
         Commands::Decrypt(args) => execute(json, || operations::run_decrypt(&args)),
+        Commands::Migrate(args) => execute(json, || operations::run_migrate(&args)),
         Commands::Inspect(args) => execute(json, || operations::run_inspect(&args)),
         Commands::Validate(args) => execute(json, || operations::run_validate(&args)),
         Commands::Algorithms => execute(json, operations::run_algorithms),
@@ -153,6 +155,73 @@ mod parser_tests {
             }
             _ => panic!("expected encrypt command"),
         }
+    }
+
+    #[test]
+    fn migrate_defaults_to_v4_and_accepts_separate_source_and_target_keys() {
+        let parsed = Cli::try_parse_from([
+            "mjkb",
+            "migrate",
+            "legacy.mjkb",
+            "--source-key",
+            "source.mjkkey",
+            "--target-key",
+            "target.mjkkey",
+            "--recipient",
+            "alice.mjkkey",
+            "--recipient",
+            "bob.mjkkey",
+        ])
+        .unwrap();
+
+        match parsed.command {
+            Commands::Migrate(args) => {
+                assert_eq!(
+                    args.target_format,
+                    crate::cli_core::types::MigrationTargetFormat::V4
+                );
+                assert_eq!(args.source_key, std::path::PathBuf::from("source.mjkkey"));
+                assert_eq!(args.target_key, Some(std::path::PathBuf::from("target.mjkkey")));
+                assert_eq!(args.recipients.len(), 2);
+                assert!(!args.overwrite);
+            }
+            _ => panic!("expected migrate command"),
+        }
+    }
+
+    #[test]
+    fn migrate_accepts_key_alias_for_source_key() {
+        let parsed = Cli::try_parse_from([
+            "mjkb",
+            "migrate",
+            "legacy.mjkb",
+            "--key",
+            "owner.mjkkey",
+        ])
+        .unwrap();
+
+        match parsed.command {
+            Commands::Migrate(args) => {
+                assert_eq!(args.source_key, std::path::PathBuf::from("owner.mjkkey"));
+                assert_eq!(args.target_key, None);
+            }
+            _ => panic!("expected migrate command"),
+        }
+    }
+
+    #[test]
+    fn migrate_rejects_non_v4_target_format() {
+        let error = Cli::try_parse_from([
+            "mjkb",
+            "migrate",
+            "legacy.mjkb",
+            "--key",
+            "owner.mjkkey",
+            "--target-format",
+            "v3",
+        ])
+        .unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::InvalidValue);
     }
 
     #[test]
