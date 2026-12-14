@@ -14,6 +14,8 @@
 //!             cmd_encrypt_file,
 //!             cmd_decrypt_file,
 //!             cmd_decrypt_file_with_metadata,
+//!             cmd_encrypt_file_streaming,
+//!             cmd_decrypt_file_streaming,
 //!             cmd_is_valid_mjkb,
 //!             cmd_sha256_hex,
 //!             cmd_sha256_base64,
@@ -166,8 +168,8 @@ pub struct DecryptWithMetadataResult {
     pub mime_type: Option<String>,
 }
 
-/// Result of decrypting a file path. Legacy v1/v2 formats are decoded with
-/// their existing one-shot AES-GCM implementation; v3 is streamed.
+/// Result of decrypting a file path. Legacy v1/v2 formats use their existing
+/// one-shot AES-GCM implementation; v3 and v4 are streamed.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FilePathDecryptResult {
@@ -633,6 +635,7 @@ fn encrypt_v4_per_recipient_path(
     let result = (|| {
         fs::create_dir(&temp_directory).map_err(|error| error.to_string())?;
         let mut outputs = Vec::with_capacity(identities.len());
+        let mut expected_digest: Option<[u8; 32]> = None;
         for (index, identity) in identities.iter().enumerate() {
             let input = File::open(&req.input_path).map_err(|error| error.to_string())?;
             let mut reader = BufReader::new(input);
@@ -660,6 +663,13 @@ fn encrypt_v4_per_recipient_path(
                 .sync_all()
                 .map_err(|error| error.to_string())?;
             drop(writer);
+            match expected_digest {
+                Some(expected) if expected != encrypted.stream.content_digest => {
+                    return Err("Input content changed between per-recipient encryption passes".to_string());
+                }
+                None => expected_digest = Some(encrypted.stream.content_digest),
+                _ => {}
+            }
             outputs.push(V4PathEncryptOutput {
                 output_path: req
                     .output_path
@@ -829,8 +839,7 @@ fn decrypt_v4_from_reader<R: Read + Seek>(
         parse_mjkb_v4_metadata(&header_bytes, &payload_bytes).map_err(|error| error.to_string())?;
     let mut replayed_reader = Cursor::new(metadata.encoded.bytes.clone()).chain(limited_reader);
 
-    let secret = Zeroizing::new(ml_kem_secret_key.to_vec());
-    let identity = MjkbV4DecryptIdentity::new(fingerprint, secret.as_slice());
+    let identity = MjkbV4DecryptIdentity::new(fingerprint, ml_kem_secret_key);
     let mut staging = FilePathV4StagingSink::new(writer);
     let decrypted = match metadata.payload.mode {
         MjkbV4DistributionMode::Shared => decrypt_mjkb_v4_shared_container(
@@ -893,6 +902,7 @@ fn decrypt_file_path(req: StreamingDecryptRequest) -> Result<FilePathDecryptResu
     let input = File::open(&req.input_path).map_err(|error| error.to_string())?;
     let file_len = input.metadata().map_err(|error| error.to_string())?.len();
     let mut reader = BufReader::new(input);
+    let secret = Zeroizing::new(req.ml_kem_secret_key);
     let mut prefix = [0u8; 5];
     reader
         .read_exact(&mut prefix)
@@ -912,7 +922,7 @@ fn decrypt_file_path(req: StreamingDecryptRequest) -> Result<FilePathDecryptResu
             .create_new(true)
             .open(&temp_path)
             .map_err(|error| error.to_string())?;
-        let writer = BufWriter::new(output);
+        let mut writer = BufWriter::new(output);
 
         let (decrypted_result, mut writer) = match format_version {
             crate::core::crypto::constants::MJKB_VERSION_STREAMING => {
@@ -921,7 +931,6 @@ fn decrypt_file_path(req: StreamingDecryptRequest) -> Result<FilePathDecryptResu
                     .seek(SeekFrom::Start(0))
                     .map_err(|error| error.to_string())?;
                 let mut limited_reader = reader.take(body_len);
-                let secret = Zeroizing::new(req.ml_kem_secret_key);
                 let identity = MajikFileDecryptIdentity::new(&req.fingerprint, secret.as_slice());
                 let mut options = StreamingOptions {
                     max_bytes: req.max_bytes,
@@ -959,7 +968,6 @@ fn decrypt_file_path(req: StreamingDecryptRequest) -> Result<FilePathDecryptResu
                 reader
                     .read_to_end(&mut encrypted)
                     .map_err(|error| error.to_string())?;
-                let secret = Zeroizing::new(req.ml_kem_secret_key);
                 let identity = MajikFileDecryptIdentity::new(&req.fingerprint, secret.as_slice());
                 let decrypted =
                     MajikFile::decrypt_with_metadata_from(&encrypted, identity, None, None)
@@ -999,7 +1007,7 @@ fn decrypt_file_path(req: StreamingDecryptRequest) -> Result<FilePathDecryptResu
                     body_len,
                     writer,
                     &req.fingerprint,
-                    &req.ml_kem_secret_key,
+                    secret.as_slice(),
                     req.max_bytes,
                 )?
             }
