@@ -120,7 +120,7 @@ material.
 
 ```rust
 use majik_file::{
-    MajikFile, MajikSignatureProvider, MajikSignatureVerifier, SignOptions,
+    MajikFile, MajikSignatureProvider, SignOptions,
     sign_mjkb_binary,
 };
 
