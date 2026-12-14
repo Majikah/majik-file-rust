@@ -215,7 +215,7 @@ fn inspect_legacy(
 ) -> CliOutcome<ContainerInfo> {
     let bytes = read_body(file, body_len, MAX_LEGACY_BUFFER_BYTES, path)?;
     let decoded =
-        majik_file::decode_mjkb(&bytes).map_err(|error| CliError::operation(error.to_string()))?;
+        MajikFile::decode_mjkb(&bytes).map_err(|error| CliError::operation(error.to_string()))?;
     if decoded.version != MJKB_VERSION_LEGACY && decoded.version != MJKB_VERSION {
         return Err(CliError::operation(format!(
             "Unsupported MJKB version {}.",
