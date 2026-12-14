@@ -1076,8 +1076,14 @@ mod tests {
         secret: Zeroizing<Vec<u8>>,
     }
 
+    fn sha256(bytes: &[u8]) -> [u8; 32] {
+        Sha256::digest(bytes).into()
+    }
+
     fn identity(label: &str) -> TestIdentity {
-        let (public_key, secret) = generate_ml_kem_keypair();
+        let keypair = generate_ml_kem_keypair();
+        let public_key = keypair.public_key;
+        let secret = keypair.secret_key;
         let fingerprint = sha256_base64(&public_key);
         TestIdentity {
             encryption: MajikFileEncryptionIdentity {
@@ -1225,11 +1231,11 @@ mod tests {
             );
             assert_eq!(
                 migrated.provenance.source_plaintext_sha256,
-                Sha256::digest(&plaintext).into()
+                sha256(&plaintext)
             );
             assert_eq!(
                 migrated.provenance.target_container_sha256,
-                Sha256::digest(&sink.bytes).into()
+                sha256(&sink.bytes)
             );
             let decrypted = MajikFileV4::decrypt(
                 &sink.bytes,
@@ -1258,11 +1264,11 @@ mod tests {
         assert!(sink.committed);
         assert_eq!(
             migrated.provenance.source_artifact_sha256,
-            Sha256::digest(&signed).into()
+            sha256(&signed)
         );
         assert_eq!(
             migrated.provenance.source_container_sha256,
-            Sha256::digest(&source).into()
+            sha256(&source)
         );
         assert!(migrated.provenance.source_signature.attached);
         assert_eq!(
@@ -1339,7 +1345,7 @@ mod tests {
         assert_eq!(decrypted.bytes, plaintext);
         assert_eq!(
             migrated.provenance.source_plaintext_sha256,
-            Sha256::digest(&plaintext).into()
+            sha256(&plaintext)
         );
     }
 
