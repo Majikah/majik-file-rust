@@ -157,7 +157,7 @@ pub struct CliResult {
 }
 
 impl CliResult {
-/// Build a successful command result with structured output data.
+    /// Build a successful command result with structured output data.
     pub fn success(command: &str, message: impl Into<String>, data: serde_json::Value) -> Self {
         Self {
             ok: true,

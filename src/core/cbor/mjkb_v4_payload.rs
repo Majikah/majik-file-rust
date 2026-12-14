@@ -108,7 +108,7 @@ fn validate_text(value: &str, label: &str, max_bytes: usize, non_empty: bool) ->
 }
 
 impl MjkbV4Payload {
-/// Validate V4 payload fields, suite identifiers, recipient constraints, and size limits.
+    /// Validate V4 payload fields, suite identifiers, recipient constraints, and size limits.
     pub fn validate(&self) -> Result<()> {
         if self.schema_version != MJKB_V4_PAYLOAD_SCHEMA {
             return Err(invalid("Unsupported MJKB V4 payload schema version"));
@@ -263,7 +263,7 @@ impl MjkbV4Payload {
         ])
     }
 
-/// Encode the V4 payload using the canonical deterministic-CBOR representation.
+    /// Encode the V4 payload using the canonical deterministic-CBOR representation.
     pub fn encode(&self) -> Result<Vec<u8>> {
         self.validate()?;
         encode_deterministic_cbor(
@@ -276,7 +276,7 @@ impl MjkbV4Payload {
         )
     }
 
-/// Decode and validate a V4 deterministic-CBOR payload.
+    /// Decode and validate a V4 deterministic-CBOR payload.
     pub fn decode(bytes: &[u8]) -> Result<Self> {
         let value = decode_deterministic_cbor(
             bytes,

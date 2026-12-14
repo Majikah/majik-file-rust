@@ -3,9 +3,9 @@
 pub struct MjkbV4KdfInfoLabels;
 
 impl MjkbV4KdfInfoLabels {
-/// Domain-separation label for V4 content-key derivation.
+    /// Domain-separation label for V4 content-key derivation.
     pub const CONTENT_KEY: &'static [u8] = b"MajikFile/MJKB/V4/content-key/v1";
-/// Domain-separation label for V4 recipient CEK-wrapping-key derivation.
+    /// Domain-separation label for V4 recipient CEK-wrapping-key derivation.
     pub const RECIPIENT_WRAP_KEY: &'static [u8] = b"MajikFile/MJKB/V4/recipient-wrap-key/v1";
 }
 

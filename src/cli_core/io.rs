@@ -186,7 +186,7 @@ pub struct AtomicOutput {
 }
 
 impl AtomicOutput {
-/// Create an atomic output transaction for the target path and overwrite policy.
+    /// Create an atomic output transaction for the target path and overwrite policy.
     pub fn new(target: &Path, overwrite: bool) -> CliOutcome<Self> {
         let target = resolve_cli_path(target);
         let parent = target
@@ -214,7 +214,7 @@ impl AtomicOutput {
         })
     }
 
-/// Return the final target path associated with this output transaction.
+    /// Return the final target path associated with this output transaction.
     pub fn target(&self) -> &Path {
         &self.target
     }
@@ -234,7 +234,7 @@ impl AtomicOutput {
         persisted.map(|_| ()).map_err(|error| error.error)
     }
 
-/// Abort the output transaction and remove any staged destination.
+    /// Abort the output transaction and remove any staged destination.
     pub fn abort(&mut self) {
         self.temp.take();
     }

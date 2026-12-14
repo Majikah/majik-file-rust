@@ -21,7 +21,7 @@ pub struct CliError {
 }
 
 impl CliError {
-/// Create an error caused by invalid command usage or incompatible options.
+    /// Create an error caused by invalid command usage or incompatible options.
     pub fn usage(message: impl Into<String>) -> Self {
         Self {
             kind: CliErrorKind::Usage,
@@ -29,7 +29,7 @@ impl CliError {
         }
     }
 
-/// Create an error for an operation that could not complete successfully.
+    /// Create an error for an operation that could not complete successfully.
     pub fn operation(message: impl Into<String>) -> Self {
         Self {
             kind: CliErrorKind::Operation,
@@ -37,7 +37,7 @@ impl CliError {
         }
     }
 
-/// Create an error representing a user-cancelled operation.
+    /// Create an error representing a user-cancelled operation.
     pub fn cancelled(message: impl Into<String>) -> Self {
         Self {
             kind: CliErrorKind::Cancelled,
@@ -45,7 +45,7 @@ impl CliError {
         }
     }
 
-/// Return the process exit code associated with this CLI error.
+    /// Return the process exit code associated with this CLI error.
     pub fn exit_code(&self) -> u8 {
         match self.kind {
             CliErrorKind::Usage => 2,

@@ -27,7 +27,7 @@ pub struct CryptoSuiteRegistry {
 }
 
 impl CryptoSuiteRegistry {
-/// Construct a suite registry after resolving every required primitive handler.
+    /// Construct a suite registry after resolving every required primitive handler.
     pub fn new(
         suites: Vec<CryptoSuiteV4>,
         dependencies: CryptoSuiteRegistryDependencies<'_>,
@@ -92,29 +92,29 @@ impl CryptoSuiteRegistry {
         })
     }
 
-/// Look up a validated V4 suite by its canonical identifier.
+    /// Look up a validated V4 suite by its canonical identifier.
     pub fn get(&self, id: &str) -> Option<&CryptoSuiteV4> {
         self.suites.get(&id.to_string())
     }
 
-/// Require a supported V4 suite by identifier.
+    /// Require a supported V4 suite by identifier.
     pub fn require(&self, id: &str) -> Result<&CryptoSuiteV4> {
         self.get(id).ok_or_else(|| {
             MajikFileError::invalid_input(format!("Unsupported MJKB V4 crypto suite: {id}"))
         })
     }
 
-/// Return whether the requested suite identifier is available.
+    /// Return whether the requested suite identifier is available.
     pub fn has(&self, id: &str) -> bool {
         self.suites.has(&id.to_string())
     }
 
-/// Return references to all validated V4 suites.
+    /// Return references to all validated V4 suites.
     pub fn list(&self) -> Vec<&CryptoSuiteV4> {
         self.suites.list()
     }
 
-/// Resolve the hash algorithm associated with a suite identifier.
+    /// Resolve the hash algorithm associated with a suite identifier.
     pub fn hash_algorithm(&self, id: &str) -> Result<HashAlgorithmId> {
         let suite = self.require(id)?;
         Ok(suite.hash)

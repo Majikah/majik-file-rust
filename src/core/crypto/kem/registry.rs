@@ -24,7 +24,7 @@ pub struct KEMHandlerRegistry {
 }
 
 impl KEMHandlerRegistry {
-/// Build a KEM registry after checking algorithm purpose, implementation status, and maturity.
+    /// Build a KEM registry after checking algorithm purpose, implementation status, and maturity.
     pub fn new(
         handlers: Vec<Arc<dyn KEMHandler>>,
         options: KEMHandlerRegistryOptions,
@@ -79,24 +79,24 @@ impl KEMHandlerRegistry {
         })
     }
 
-/// Look up a KEM handler using its Majik Key algorithm identifier.
+    /// Look up a KEM handler using its Majik Key algorithm identifier.
     pub fn get(&self, id: KeyId) -> Option<&Arc<dyn KEMHandler>> {
         self.handlers.get(&id)
     }
 
-/// Require a KEM handler by Majik Key algorithm identifier.
+    /// Require a KEM handler by Majik Key algorithm identifier.
     pub fn require(&self, id: KeyId) -> Result<&Arc<dyn KEMHandler>> {
         self.get(id).ok_or_else(|| {
             MajikFileError::invalid_input(format!("Unsupported KEM algorithm: {id}"))
         })
     }
 
-/// Return whether the requested KEM algorithm is registered.
+    /// Return whether the requested KEM algorithm is registered.
     pub fn has(&self, id: KeyId) -> bool {
         self.handlers.has(&id)
     }
 
-/// Return references to all registered KEM handlers.
+    /// Return references to all registered KEM handlers.
     pub fn list(&self) -> Vec<&Arc<dyn KEMHandler>> {
         self.handlers.list()
     }
