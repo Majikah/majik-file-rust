@@ -1127,6 +1127,39 @@ mod tests {
         output
     }
 
+    fn legacy_v2_compressed(
+        identity: &MajikFileEncryptionIdentity,
+        plaintext: &[u8],
+    ) -> Vec<u8> {
+        let encapsulation = ml_kem_encapsulate(&identity.ml_kem_public_key).unwrap();
+        let iv = generate_random_bytes(IV_LENGTH).unwrap();
+        let compressed = crate::core::compressor::majik_compressor::MajikCompressor::compress(
+            plaintext,
+            Some(3),
+        )
+        .unwrap();
+        let payload_json = serde_json::to_vec(&serde_json::json!({
+            "mlKemCipherText": crate::core::utils::array_to_base64(&encapsulation.cipher_text),
+            "n": "legacy-source.txt",
+            "m": "text/plain",
+            "z": true,
+            "ca": "zstd"
+        }))
+        .unwrap();
+        let ciphertext =
+            aes_gcm_encrypt(&encapsulation.shared_secret, &iv, &compressed).unwrap();
+
+        let mut output =
+            Vec::with_capacity(MJKB_HEADER_LEN + payload_json.len() + ciphertext.len());
+        output.extend_from_slice(&MJKB_MAGIC);
+        output.push(MJKB_VERSION);
+        output.extend_from_slice(&iv);
+        output.extend_from_slice(&(payload_json.len() as u32).to_be_bytes());
+        output.extend_from_slice(&payload_json);
+        output.extend_from_slice(&ciphertext);
+        output
+    }
+
     fn legacy_v3(
         identity: &MajikFileEncryptionIdentity,
         plaintext: &[u8],
@@ -1285,6 +1318,28 @@ mod tests {
         assert!(result.is_err());
         assert!(!sink.committed);
         assert!(sink.aborted);
+    }
+
+    #[test]
+    fn v2_zstd_expansion_is_bounded_before_plaintext_is_staged() {
+        let owner = identity("legacy-compression-limit");
+        let plaintext = b"zstd expansion limit".repeat(20_000);
+        let source = legacy_v2_compressed(&owner.encryption, &plaintext);
+        let mut input = Cursor::new(source);
+        let mut sink = MemorySink::default();
+        let mut options = MigrationOptions::new(
+            MajikFileDecryptIdentity::new(
+                &owner.encryption.fingerprint,
+                &owner.secret,
+            ),
+            &owner.encryption,
+        );
+        options.max_bytes = Some((plaintext.len() - 1) as u64);
+
+        assert!(migrate_to_v4(&mut input, &mut sink, &options).is_err());
+        assert!(!sink.committed);
+        assert!(sink.aborted);
+        assert!(sink.bytes.is_empty());
     }
 
     #[test]
