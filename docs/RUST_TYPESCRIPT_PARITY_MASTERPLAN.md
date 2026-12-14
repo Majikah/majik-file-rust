@@ -4,9 +4,11 @@ This document tracks the work required to make the Rust crate a functional count
 
 ## Baseline
 
-Rust has substantial MJKB wire-format and cryptographic compatibility with the TypeScript implementation. The V4 shared and per-recipient container paths, streaming record processing, deterministic-CBOR metadata, authenticated finalization, and cross-language conformance tests are already present.
+The Rust crate now has tested native parity across the version-aware creation facade, Majik Key and Majik Signature adapters, transactional migration, CLI migration, and Tauri V4 path streaming. V4 shared and per-recipient cross-language interoperability is exercised in both directions with raw and compressed inputs.
 
-The remaining work is primarily at the public SDK, migration, signing, key-integration, CLI, and Tauri layers. Protocol compatibility alone does not provide equivalent application workflows.
+The remaining native parity gaps are explicitly narrower: Tauri cancellation-token support and injected path-level mid-write failure tests. Release readiness remains a separate decision; cross-language tests and green CI do not replace an independent cryptographic review or downstream application validation.
+
+The tested capabilities and intentional differences are recorded in [RUST_TYPESCRIPT_CAPABILITY_MATRIX.md](RUST_TYPESCRIPT_CAPABILITY_MATRIX.md). Release constraints are recorded in [RUST_RELEASE_READINESS.md](RUST_RELEASE_READINESS.md).
 
 ### Existing behavior to preserve
 
@@ -15,7 +17,8 @@ The remaining work is primarily at the public SDK, migration, signing, key-integ
 - The Rust CLI defaults to V3 and allows V4 through --format v4.
 - V4 encryption and decryption are available through MajikFileV4 and the lower-level streaming container functions.
 - Rust uses the SignatureProvider abstraction; the TypeScript SDK exposes a concrete Majik Signature integration.
-- The transactional V1–V3 to V4 migration engine is merged (PR #25). The native CLI migrate workflow is implemented in the current CLI parity workstream.
+- The transactional V1–V3 to V4 migration engine is merged (PR #25), the native CLI migration workflow is merged (PR #26), and Tauri V4 path-based streaming is merged (PR #27).
+- The canonical TypeScript V4 conformance fixture is byte-identical in both repositories (Git blob SHA `a16987ea3e4683822dae0d5b24f6cc6606d6e2c2`).
 
 ## Goals
 
@@ -56,7 +59,7 @@ Acceptance checklist:
 - [x] Shared and per-recipient V4 output are represented by the version-aware result.
 - [x] Unsupported custom-codec combinations fail instead of silently falling back to another version.
 - [x] README examples document the new selector and compatibility policy.
-- [ ] CI confirms compilation, formatting, lint, and integration-test success.
+- [x] CI confirms compilation, formatting, lint, and integration-test success.
 
 ### 2. Majik Key account normalization
 
@@ -79,7 +82,7 @@ Acceptance checklist:
 - [x] Missing ML-KEM-768 keys and invalid public/secret key lengths are rejected.
 - [x] Decryption secret material is copied into a zeroizing buffer and remains redacted in Debug output.
 - [x] Unit tests cover locked public conversion, unlocked decryption conversion, and locked-account rejection.
-- [ ] CI confirms compilation, formatting, lint, and integration-test success.
+- [x] CI confirms compilation, formatting, lint, and integration-test success.
 
 ### 3. Majik Signature integration
 
@@ -102,7 +105,7 @@ Acceptance checklist:
 - [x] Signature JSON conversion round-trips through the provider for V1/V2 records.
 - [x] The generic third-party SignatureProvider trait remains unchanged and supported.
 - [x] Tests assert verification against the exact supplied bytes; the API documents that ciphertext signatures do not establish plaintext authenticity.
-- [ ] CI confirms compilation, formatting, lint, and integration-test success.
+- [x] CI confirms compilation, formatting, lint, and integration-test success.
 
 ### 4. V1–V3 to V4 migration engine
 
@@ -176,7 +179,7 @@ Acceptance checklist:
 - [x] Existing frontend request payloads remain compatible; omitted format selectors preserve V3.
 - [ ] Cancellation is exposed through a Tauri cancellation-token API and cancellation cleanup is tested.
 - [ ] Injected mid-write failures are covered by Tauri path-level tests.
-- [ ] Feature-gated Tauri tests compile and pass on supported CI targets.
+- [x] Feature-gated Tauri tests compile and pass on the Linux all-features CI target.
 
 ### 7. Final parity verification and documentation
 
@@ -189,13 +192,16 @@ Implementation requirements:
 
 Acceptance checklist:
 
-- [ ] Capability matrix reflects tested behavior rather than planned behavior.
-- [ ] Cross-language tests cover V4 shared and per-recipient interoperability.
-- [ ] Full cargo test suite passes.
-- [ ] cargo fmt --check passes.
-- [ ] cargo clippy --workspace --all-targets --all-features -- -D warnings passes.
-- [ ] CI and release workflows exercise the newly supported feature combinations.
-- [ ] No browser/WASM work is introduced by this initiative.
+- [x] Capability matrix reflects tested behavior rather than planned behavior.
+- [x] Cross-language tests cover V4 shared and per-recipient interoperability in both directions, with raw and compressed inputs.
+- [x] The Rust repository consumes the exact TypeScript V4 shared conformance fixture bytes.
+- [x] Full cargo test suite passes with all features enabled.
+- [x] cargo fmt --check passes.
+- [x] cargo clippy --workspace --all-targets --all-features -- -D warnings passes.
+- [x] CI and the crates.io publish workflow exercise the reusable all-features CI workflow.
+- [x] No browser/WASM work is introduced by this initiative.
+- [ ] Tauri cancellation-token support and injected mid-write failure coverage are complete.
+- [ ] Independent cryptographic review and downstream application validation are complete.
 
 ## Recommended PR sequence
 
@@ -204,8 +210,8 @@ Acceptance checklist:
 3. First-party Majik Signature adapter and V4 signing coverage. (merged)
 4. Transactional V1–V3 to V4 migration engine. (merged)
 5. CLI migrate command and CLI parity. (merged in PR #26)
-6. Tauri V4 path-based streaming encryption/decryption. (current workstream)
-7. Final parity matrix, interoperability coverage, and release documentation.
+6. Tauri V4 path-based streaming encryption/decryption. (merged in PR #27)
+7. Final parity matrix, interoperability coverage, and release documentation. (current workstream)
 
 Each PR should remain independently reviewable, include focused tests, and update the relevant acceptance checklist. Avoid merging placeholder APIs that only resemble the TypeScript surface but cannot uphold the Rust crate's security and streaming guarantees.
 
@@ -221,5 +227,5 @@ Each PR should remain independently reviewable, include focused tests, and updat
 
 ## Current implementation status
 
-The version-aware creation facade, Majik Key identity adapters, first-party Majik Signature provider, transactional V1–V3 to V4 migration API, and native `mjkb migrate` command are merged. The Tauri V4 path-based streaming implementation is in the current workstream; cancellation-token support and injected write-failure coverage remain open.
+The version-aware creation facade, Majik Key identity adapters, first-party Majik Signature provider, transactional V1–V3 to V4 migration API, native `mjkb migrate` command, and Tauri V4 path-based streaming implementation are merged (PRs #25–#27). The Rust↔TypeScript capability matrix and release-readiness documentation are the current workstream. Remaining implementation gaps are the Tauri cancellation-token API and injected mid-write failure coverage; independent cryptographic review and downstream validation remain release gates.
 
