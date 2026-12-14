@@ -66,6 +66,45 @@ manifest, stream lengths, digest, and exact EOF all validate. A source MJKS
 trailer is excluded from the container stream and is not reinterpreted as a
 signature over plaintext.
 
+### Cancelling a path operation
+
+Both path request DTOs accept an optional client-generated `operationId`.
+Use a unique ID for every active request (a UUID is a suitable choice), then
+signal cancellation with the dedicated command:
+
+```typescript
+const operationId = crypto.randomUUID();
+
+const operation = invoke("cmd_encrypt_file_streaming", {
+  req: {
+    inputPath,
+    outputPath,
+    identity,
+    operationId,
+  },
+});
+
+// Call this from the user's Cancel action while the operation is pending.
+const signalled = await invoke<boolean>("cmd_cancel_file_operation", {
+  operationId,
+});
+
+const result = await operation;
+```
+
+`cmd_cancel_file_operation` returns `true` when it signals a matching active
+operation and `false` when no such operation is registered. Reusing an ID
+while its previous operation is active is rejected. Omit `operationId` to
+keep the existing non-cancellable request behavior.
+
+Cancellation is cooperative: path reads and writes check the signal between
+bounded I/O steps, and every path workflow checks it before publishing its
+staged output. Cancelled operations discard their temporary file or
+per-recipient staging directory. The V1/V2 compatibility decryptor still uses
+its legacy whole-buffer decoder, so cancellation cannot interrupt that
+in-memory cryptographic pass; it is checked before staged output can be
+published.
+
 ## Rust and TypeScript parity
 
 The TypeScript SDK 2.x writes MJKB V4 by default. This Rust 1.x crate deliberately
