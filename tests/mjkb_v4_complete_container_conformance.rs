@@ -95,9 +95,18 @@ fn assert_decryption_aborts(container: &[u8], identity: &MajikFileIdentity) {
         MjkbV4DecryptOptions::default(),
     );
 
-    assert!(result.is_err(), "invalid complete-container fixture must be rejected");
-    assert!(!staging.committed, "failed decryption must not commit plaintext");
-    assert!(staging.aborted, "failed decryption must abort staged plaintext");
+    assert!(
+        result.is_err(),
+        "invalid complete-container fixture must be rejected"
+    );
+    assert!(
+        !staging.committed,
+        "failed decryption must not commit plaintext"
+    );
+    assert!(
+        staging.aborted,
+        "failed decryption must abort staged plaintext"
+    );
     assert!(
         staging.bytes.is_empty(),
         "failed decryption must leave no staged plaintext bytes"
@@ -150,10 +159,7 @@ fn decrypts_the_canonical_complete_shared_container_with_valid_ml_kem_material()
         result.transformed_stream_bytes,
         number(&vector["transformedStreamBytes"])
     );
-    assert_eq!(
-        result.data_chunk_count,
-        number(&vector["dataChunkCount"])
-    );
+    assert_eq!(result.data_chunk_count, number(&vector["dataChunkCount"]));
     assert_eq!(
         hex::encode(result.content_digest),
         string(&vector["contentDigestHex"])
@@ -196,7 +202,10 @@ fn rejects_wrapper_data_manifest_and_trailing_byte_tampering_without_publishing_
     let container = hex_bytes(&vector["containerHex"]);
     for field in ["wrapperCiphertext", "dataCiphertext", "manifestCiphertext"] {
         let offset = number(&vector["offsets"][field]) as usize;
-        assert!(offset < container.len(), "fixture offset {field} must be in range");
+        assert!(
+            offset < container.len(),
+            "fixture offset {field} must be in range"
+        );
         let mut tampered = container.clone();
         tampered[offset] ^= 0x01;
         assert_decryption_aborts(&tampered, &identity);
@@ -216,8 +225,5 @@ fn rejects_a_mismatched_local_ml_kem_keypair_for_the_same_account_identity() {
     let wrong_identity = deterministic_identity(vector, &mut wrong_seed, false);
     wrong_seed.fill(0);
 
-    assert_decryption_aborts(
-        &hex_bytes(&vector["containerHex"]),
-        &wrong_identity,
-    );
+    assert_decryption_aborts(&hex_bytes(&vector["containerHex"]), &wrong_identity);
 }
