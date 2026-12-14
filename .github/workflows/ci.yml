@@ -195,4 +195,87 @@ jobs:
           if (!readFileSync(preservedOutput).equals(sentinel)) {
             throw new Error("Failed CLI decryption modified an existing destination.");
           }
+
+          // Exercise the native V4 shared-container path with both real accounts.
+          // Run raw and compressed cases so the CLI's explicit compression flags
+          // and the shared recipient-wrapping path are covered together.
+          function runCliJson(args, description) {
+            const run = spawnSync(cli, args, { encoding: "utf8", env: process.env });
+            if (run.status !== 0) {
+              throw new Error(description + " failed: " + run.stderr + "\\n" + run.stdout);
+            }
+            try {
+              return JSON.parse(run.stdout);
+            } catch (error) {
+              throw new Error(description + " returned invalid JSON: " + error);
+            }
+          }
+
+          for (const mode of [
+            { name: "raw", compressionFlag: "--no-compress", compressed: false },
+            { name: "compressed", compressionFlag: "--compress", compressed: true },
+          ]) {
+            const sharedContainer = work + "/shared-" + mode.name + ".mjkb";
+            const encrypted = runCliJson([
+              "--json", "encrypt", work + "/source.txt",
+              "--key", ownerKey,
+              "--recipient", participantKey,
+              "--format", "v4",
+              "--distribution", "shared",
+              mode.compressionFlag,
+              "--output", sharedContainer,
+              "--overwrite",
+            ], "Native CLI V4 shared " + mode.name + " encryption");
+
+            if (
+              encrypted.ok !== true ||
+              encrypted.data?.distribution !== "shared" ||
+              encrypted.data?.recipients !== 2
+            ) {
+              throw new Error("Native CLI did not report one shared container for exactly two recipients.");
+            }
+
+            const inspected = runCliJson(
+              ["--json", "inspect", sharedContainer],
+              "Native CLI V4 shared " + mode.name + " inspection",
+            );
+            if (
+              inspected.data?.distributionMode !== "shared" ||
+              inspected.data?.compression?.applied !== mode.compressed
+            ) {
+              throw new Error("Native CLI inspection reported incorrect shared-mode or compression metadata.");
+            }
+
+            for (const [participantName, key] of [
+              ["owner", ownerKey],
+              ["participant", participantKey],
+            ]) {
+              const validation = runCliJson(
+                ["--json", "validate", sharedContainer, "--verify-with", key],
+                "Native CLI V4 shared " + mode.name + " validation for " + participantName,
+              );
+              if (
+                validation.ok !== true ||
+                validation.data?.authenticated !== true ||
+                validation.data?.formatVersion !== 4
+              ) {
+                throw new Error("Native CLI did not authenticate the shared container for " + participantName + ".");
+              }
+
+              const plaintextOutput = work + "/shared-" + mode.name + "-" + participantName + ".txt";
+              runCliJson(
+                [
+                  "--json", "decrypt", sharedContainer,
+                  "--key", key,
+                  "--output", plaintextOutput,
+                  "--overwrite",
+                ],
+                "Native CLI V4 shared " + mode.name + " decryption for " + participantName,
+              );
+              const comparison = spawnSync("cmp", [work + "/source.txt", plaintextOutput]);
+              if (comparison.status !== 0) {
+                throw new Error("Native CLI shared plaintext differs for " + participantName + " (" + mode.name + ").");
+              }
+            }
+          }
           NODE
