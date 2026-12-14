@@ -26,10 +26,12 @@ use crate::protocol::v4::{
 /// V1 is intentionally absent: it remains a read-only compatibility format.
 /// V2 and V3 continue to create the legacy JSON-backed `MajikFile` record;
 /// V4 uses its native deterministic-CBOR metadata and authenticated stream.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum MajikFileFormatVersion {
     V2,
     V3,
+    /// Default format for new files.
+    #[default]
     V4,
 }
 

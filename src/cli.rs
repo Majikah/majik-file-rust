@@ -112,6 +112,10 @@ mod parser_tests {
 
     #[test]
     fn encrypt_defaults_to_v4() {
+        assert_eq!(
+            crate::cli_core::types::OutputFormat::default(),
+            crate::cli_core::types::OutputFormat::V4
+        );
         let parsed =
             Cli::try_parse_from(["mjkb", "encrypt", "input.bin", "--key", "owner.mjkkey"]).unwrap();
         match parsed.command {

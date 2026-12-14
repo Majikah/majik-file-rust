@@ -4,10 +4,12 @@ use std::path::PathBuf;
 
 use clap::{Args, Subcommand, ValueEnum};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, ValueEnum)]
 /// MJKB wire format accepted by the native CLI encryption command.
 pub enum OutputFormat {
     V3,
+    /// Default format for new CLI encryption operations.
+    #[default]
     V4,
 }
 
