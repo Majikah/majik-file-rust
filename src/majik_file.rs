@@ -170,7 +170,7 @@ fn blank(s: &Option<String>) -> bool {
 /// This type also dispatches decryption for V4 binaries, but does not model
 /// native V4 CBOR metadata. New V4 creation returns `MajikFileCreationResult::V4`.
 /// Legacy JSON-backed record and V1–V3 compatibility facade.
-/// 
+///
 /// This type can dispatch decryption for V4 binaries but does not model native V4 CBOR metadata.
 pub struct MajikFile {
     id: String,

@@ -524,7 +524,7 @@ pub struct MajikFileDangerousJson {
 // ─── CreateOptions ──────────────────────────────────────────────────────────
 
 /// Owned input, identity, recipients, and policy settings for file creation.
-/// 
+///
 /// The default MajikFile::create() writer uses MJKB V4; use create_v2() or create_v3() for compatibility.
 pub struct MajikFileCreateOptions {
     pub data: Vec<u8>,
