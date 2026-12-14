@@ -441,7 +441,6 @@ fn streaming_temp_directory(output: &Path) -> Result<PathBuf, String> {
     Ok(output.with_file_name(format!(".{file_name}.{}.partial", generate_uuid())))
 }
 
-
 const MAX_OPERATION_ID_BYTES: usize = 128;
 const FILE_OPERATION_CANCELLED: &str = "File operation cancelled";
 
@@ -473,7 +472,10 @@ impl RegisteredPathOperation {
     fn register(operation_id: Option<&str>) -> Result<Self, String> {
         let cancellation = Arc::new(AtomicBool::new(false));
         let Some(operation_id) = operation_id else {
-            return Ok(Self { operation_id: None, cancellation });
+            return Ok(Self {
+                operation_id: None,
+                cancellation,
+            });
         };
         validate_operation_id(operation_id)?;
         let mut active = active_file_operations()
@@ -483,7 +485,10 @@ impl RegisteredPathOperation {
             return Err("operationId is already in use by an active file operation".to_string());
         }
         active.insert(operation_id.to_string(), Arc::clone(&cancellation));
-        Ok(Self { operation_id: Some(operation_id.to_string()), cancellation })
+        Ok(Self {
+            operation_id: Some(operation_id.to_string()),
+            cancellation,
+        })
     }
 
     fn context(&self) -> PathOperationContext {
@@ -499,11 +504,16 @@ impl RegisteredPathOperation {
 
 impl Drop for RegisteredPathOperation {
     fn drop(&mut self) {
-        let Some(operation_id) = self.operation_id.as_deref() else { return; };
+        let Some(operation_id) = self.operation_id.as_deref() else {
+            return;
+        };
         if let Ok(mut active) = active_file_operations().lock() {
-            let is_ours = active.get(operation_id)
+            let is_ours = active
+                .get(operation_id)
                 .is_some_and(|registered| Arc::ptr_eq(registered, &self.cancellation));
-            if is_ours { active.remove(operation_id); }
+            if is_ours {
+                active.remove(operation_id);
+            }
         }
     }
 }
@@ -556,16 +566,25 @@ impl PathOperationContext {
 
     #[cfg(test)]
     fn failing_after_write_bytes(bytes: u64) -> Self {
-        Self { fail_after_write_bytes: Some(bytes), ..Self::uncancellable() }
+        Self {
+            fail_after_write_bytes: Some(bytes),
+            ..Self::uncancellable()
+        }
     }
 
     #[cfg(test)]
     fn cancelling_after_write_bytes(bytes: u64) -> Self {
-        Self { cancel_after_write_bytes: Some(bytes), ..Self::uncancellable() }
+        Self {
+            cancel_after_write_bytes: Some(bytes),
+            ..Self::uncancellable()
+        }
     }
 
     fn create_staged_writer(&self, path: &Path) -> Result<StagedPathWriter, String> {
-        let file = OpenOptions::new().write(true).create_new(true).open(path)
+        let file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
             .map_err(|error| error.to_string())?;
         Ok(BufWriter::new(PathOperationWriter {
             inner: file,
@@ -582,7 +601,9 @@ struct PathOperationReader<R> {
 }
 
 impl<R> PathOperationReader<R> {
-    fn new(inner: R, context: PathOperationContext) -> Self { Self { inner, context } }
+    fn new(inner: R, context: PathOperationContext) -> Self {
+        Self { inner, context }
+    }
 }
 
 impl<R: Read> Read for PathOperationReader<R> {
@@ -609,14 +630,18 @@ struct PathOperationWriter<W> {
 impl<W: Write> Write for PathOperationWriter<W> {
     fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
         self.context.check_cancelled().map_err(io::Error::other)?;
-        if buffer.is_empty() { return Ok(0); }
+        if buffer.is_empty() {
+            return Ok(0);
+        }
 
         #[cfg(test)]
         {
             let mut write_length = buffer.len();
             if let Some(limit) = self.context.fail_after_write_bytes {
                 let remaining = limit.saturating_sub(self.written_bytes);
-                if remaining == 0 { return Err(io::Error::other("injected path output write failure")); }
+                if remaining == 0 {
+                    return Err(io::Error::other("injected path output write failure"));
+                }
                 write_length = write_length.min(remaining as usize);
             }
             if let Some(limit) = self.context.cancel_after_write_bytes {
@@ -628,9 +653,13 @@ impl<W: Write> Write for PathOperationWriter<W> {
                 write_length = write_length.min(remaining as usize);
             }
             let written = self.inner.write(&buffer[..write_length])?;
-            self.written_bytes = self.written_bytes.checked_add(written as u64)
+            self.written_bytes = self
+                .written_bytes
+                .checked_add(written as u64)
                 .ok_or_else(|| io::Error::other("path output byte count overflow"))?;
-            if self.context.cancel_after_write_bytes
+            if self
+                .context
+                .cancel_after_write_bytes
                 .is_some_and(|limit| self.written_bytes >= limit)
             {
                 self.context.cancellation.store(true, Ordering::Release);
@@ -649,7 +678,6 @@ impl<W: Write> Write for PathOperationWriter<W> {
 }
 
 type StagedPathWriter = BufWriter<PathOperationWriter<File>>;
-
 
 #[cfg(test)]
 fn encrypt_v3_path(req: StreamingEncryptRequest) -> Result<serde_json::Value, String> {
@@ -973,7 +1001,9 @@ pub async fn cmd_encrypt_file_streaming(
                     .unwrap_or(StreamingDistributionMode::Shared);
                 encrypt_v4_path_with_context(req, mode, &context)
             }
-            other => Err(format!("Unsupported requested MJKB format version: {other}")),
+            other => Err(format!(
+                "Unsupported requested MJKB format version: {other}"
+            )),
         };
         drop(registration);
         result
@@ -1012,7 +1042,8 @@ impl FilePathV4StagingSink {
 impl MjkbV4StagingSink for FilePathV4StagingSink {
     fn write(&mut self, bytes: &[u8]) -> crate::core::error::Result<()> {
         use crate::core::error::MajikFileError;
-        self.context.check_cancelled()
+        self.context
+            .check_cancelled()
             .map_err(|_| MajikFileError::decryption_failed(FILE_OPERATION_CANCELLED, None))?;
         self.writer
             .as_mut()
@@ -1030,7 +1061,8 @@ impl MjkbV4StagingSink for FilePathV4StagingSink {
 
     fn commit(&mut self) -> crate::core::error::Result<()> {
         use crate::core::error::MajikFileError;
-        self.context.check_cancelled()
+        self.context
+            .check_cancelled()
             .map_err(|_| MajikFileError::decryption_failed(FILE_OPERATION_CANCELLED, None))?;
         let writer = self.writer.as_mut().ok_or_else(|| {
             MajikFileError::decryption_failed("MJKB V4 staging writer is closed", None)
@@ -1627,8 +1659,8 @@ mod tests {
     #[test]
     fn active_file_operation_can_be_cancelled_and_is_unregistered() {
         let operation_id = format!("tauri-test-{}", generate_uuid());
-        let registration = RegisteredPathOperation::register(Some(&operation_id))
-            .expect("register operation");
+        let registration =
+            RegisteredPathOperation::register(Some(&operation_id)).expect("register operation");
         assert!(cmd_cancel_file_operation(operation_id.clone()).expect("cancel operation"));
         assert!(registration.context().check_cancelled().is_err());
         drop(registration);
@@ -1661,8 +1693,11 @@ mod tests {
         assert!(encrypt_v3_path_with_context(request, &context).is_err());
         assert!(context.cancellation.load(Ordering::Acquire));
         assert!(!output_path.exists());
-        assert!(fs::read_dir(&workspace).unwrap().all(|entry| !entry.unwrap()
-            .file_name().to_string_lossy().ends_with(".partial")));
+        assert!(fs::read_dir(&workspace).unwrap().all(|entry| !entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .ends_with(".partial")));
         fs::remove_dir_all(workspace).expect("remove workspace");
     }
 
@@ -1691,8 +1726,11 @@ mod tests {
         let context = PathOperationContext::failing_after_write_bytes(32 * 1024);
         assert!(encrypt_v3_path_with_context(request, &context).is_err());
         assert!(!output_path.exists());
-        assert!(fs::read_dir(&workspace).unwrap().all(|entry| !entry.unwrap()
-            .file_name().to_string_lossy().ends_with(".partial")));
+        assert!(fs::read_dir(&workspace).unwrap().all(|entry| !entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .ends_with(".partial")));
         fs::remove_dir_all(workspace).expect("remove workspace");
     }
 
@@ -1704,15 +1742,23 @@ mod tests {
         let (owner, _) = test_identity("v4-shared-failure-owner");
         let output_path = workspace.join("failed-shared.mjkb");
         let request = encrypt_request(
-            input_path, output_path.clone(), owner, Vec::new(), StreamingDistributionMode::Shared,
+            input_path,
+            output_path.clone(),
+            owner,
+            Vec::new(),
+            StreamingDistributionMode::Shared,
         );
         let context = PathOperationContext::failing_after_write_bytes(32 * 1024);
-        assert!(encrypt_v4_path_with_context(
-            request, StreamingDistributionMode::Shared, &context
-        ).is_err());
+        assert!(
+            encrypt_v4_path_with_context(request, StreamingDistributionMode::Shared, &context)
+                .is_err()
+        );
         assert!(!output_path.exists());
-        assert!(fs::read_dir(&workspace).unwrap().all(|entry| !entry.unwrap()
-            .file_name().to_string_lossy().ends_with(".partial")));
+        assert!(fs::read_dir(&workspace).unwrap().all(|entry| !entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .ends_with(".partial")));
         fs::remove_dir_all(workspace).expect("remove workspace");
     }
 
@@ -1725,16 +1771,25 @@ mod tests {
         let (recipient, _) = test_identity("v4-per-failure-recipient");
         let output_path = workspace.join("failed-distribution");
         let request = encrypt_request(
-            input_path, output_path.clone(), owner, vec![recipient_payload(recipient)],
+            input_path,
+            output_path.clone(),
+            owner,
+            vec![recipient_payload(recipient)],
             StreamingDistributionMode::PerRecipient,
         );
         let context = PathOperationContext::failing_after_write_bytes(32 * 1024);
         assert!(encrypt_v4_path_with_context(
-            request, StreamingDistributionMode::PerRecipient, &context
-        ).is_err());
+            request,
+            StreamingDistributionMode::PerRecipient,
+            &context
+        )
+        .is_err());
         assert!(!output_path.exists());
-        assert!(fs::read_dir(&workspace).unwrap().all(|entry| !entry.unwrap()
-            .file_name().to_string_lossy().ends_with(".partial")));
+        assert!(fs::read_dir(&workspace).unwrap().all(|entry| !entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .ends_with(".partial")));
         fs::remove_dir_all(workspace).expect("remove workspace");
     }
 
@@ -1748,24 +1803,36 @@ mod tests {
         let encrypted_path = workspace.join("source.mjkb");
         encrypt_v4_path(
             encrypt_request(
-                input_path, encrypted_path.clone(), owner, Vec::new(),
+                input_path,
+                encrypted_path.clone(),
+                owner,
+                Vec::new(),
                 StreamingDistributionMode::Shared,
             ),
             StreamingDistributionMode::Shared,
-        ).expect("create authenticated V4 source");
+        )
+        .expect("create authenticated V4 source");
 
         let plaintext_path = workspace.join("failed-plaintext.bin");
         let context = PathOperationContext::failing_after_write_bytes(32 * 1024);
         assert!(decrypt_file_path_with_context(
-            decrypt_request(encrypted_path, plaintext_path.clone(), fingerprint, owner_secret),
+            decrypt_request(
+                encrypted_path,
+                plaintext_path.clone(),
+                fingerprint,
+                owner_secret
+            ),
             &context
-        ).is_err());
+        )
+        .is_err());
         assert!(!plaintext_path.exists());
-        assert!(fs::read_dir(&workspace).unwrap().all(|entry| !entry.unwrap()
-            .file_name().to_string_lossy().ends_with(".partial")));
+        assert!(fs::read_dir(&workspace).unwrap().all(|entry| !entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .ends_with(".partial")));
         fs::remove_dir_all(workspace).expect("remove workspace");
     }
-
 
     #[test]
     fn duplicate_active_operation_ids_are_rejected_without_replacing_original_token() {
@@ -1807,12 +1874,21 @@ mod tests {
         let plaintext_path = workspace.join("failed-v3-plaintext.bin");
         let context = PathOperationContext::failing_after_write_bytes(32 * 1024);
         assert!(decrypt_file_path_with_context(
-            decrypt_request(encrypted_path, plaintext_path.clone(), fingerprint, owner_secret),
+            decrypt_request(
+                encrypted_path,
+                plaintext_path.clone(),
+                fingerprint,
+                owner_secret
+            ),
             &context
-        ).is_err());
+        )
+        .is_err());
         assert!(!plaintext_path.exists());
-        assert!(fs::read_dir(&workspace).unwrap().all(|entry| !entry.unwrap()
-            .file_name().to_string_lossy().ends_with(".partial")));
+        assert!(fs::read_dir(&workspace).unwrap().all(|entry| !entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .ends_with(".partial")));
         fs::remove_dir_all(workspace).expect("remove workspace");
     }
 
@@ -1826,23 +1902,35 @@ mod tests {
         let encrypted_path = workspace.join("source.mjkb");
         encrypt_v4_path(
             encrypt_request(
-                input_path, encrypted_path.clone(), owner, Vec::new(),
+                input_path,
+                encrypted_path.clone(),
+                owner,
+                Vec::new(),
                 StreamingDistributionMode::Shared,
             ),
             StreamingDistributionMode::Shared,
-        ).expect("create V4 source");
+        )
+        .expect("create V4 source");
 
         let plaintext_path = workspace.join("cancelled-plaintext.bin");
         let context = PathOperationContext::cancelling_after_write_bytes(32 * 1024);
         assert!(decrypt_file_path_with_context(
-            decrypt_request(encrypted_path, plaintext_path.clone(), fingerprint, owner_secret),
+            decrypt_request(
+                encrypted_path,
+                plaintext_path.clone(),
+                fingerprint,
+                owner_secret
+            ),
             &context
-        ).is_err());
+        )
+        .is_err());
         assert!(context.cancellation.load(Ordering::Acquire));
         assert!(!plaintext_path.exists());
-        assert!(fs::read_dir(&workspace).unwrap().all(|entry| !entry.unwrap()
-            .file_name().to_string_lossy().ends_with(".partial")));
+        assert!(fs::read_dir(&workspace).unwrap().all(|entry| !entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .ends_with(".partial")));
         fs::remove_dir_all(workspace).expect("remove workspace");
     }
-
 }
