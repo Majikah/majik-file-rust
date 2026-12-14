@@ -176,7 +176,7 @@ fn consumes_the_exact_shared_fixture_and_reconstructs_canonical_cbor_vectors() {
         string(&root["format"]),
         "majikah.mjkb-v4.shared-conformance-vectors"
     );
-    assert_eq!(number(&root["fixtureVersion"]), 2);
+    assert_eq!(number(&root["fixtureVersion"]), 3);
     assert_eq!(string(&root["constants"]["suiteId"]), MJKB_V4_SUITE_ID);
     assert_eq!(string(&root["constants"]["kemKeyId"]), MJKB_V4_KEM_ID);
 
