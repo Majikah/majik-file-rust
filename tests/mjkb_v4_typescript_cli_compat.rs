@@ -677,24 +677,24 @@ fn native_cli_migrates_v3_to_v4_with_atomic_output_and_json_provenance() {
 
     let mut plaintext = b"native mjkb migrate v3 to v4 end-to-end test\n".repeat(24_000);
     let source_path = working_directory.join("legacy-source.mjkb");
-    let mut source = Cursor::new(plaintext.as_slice());
-    let mut source_container = File::create(&source_path).expect("create V3 source fixture");
-    let mut stream_options = StreamingOptions {
-        compression: Some(false),
-        ..StreamingOptions::default()
-    };
-    encrypt_reader_to_writer(
-        &mut source,
-        &mut source_container,
-        &owner_encryption,
-        &[],
-        Some("legacy-source.txt"),
-        Some("text/plain"),
-        &mut stream_options,
-    )
-    .expect("create authenticated MJKB V3 source");
-    drop(source_container);
-    drop(source);
+    {
+        let mut source = Cursor::new(plaintext.as_slice());
+        let mut source_container = File::create(&source_path).expect("create V3 source fixture");
+        let mut stream_options = StreamingOptions {
+            compression: Some(false),
+            ..StreamingOptions::default()
+        };
+        encrypt_reader_to_writer(
+            &mut source,
+            &mut source_container,
+            &owner_encryption,
+            &[],
+            Some("legacy-source.txt"),
+            Some("text/plain"),
+            &mut stream_options,
+        )
+        .expect("create authenticated MJKB V3 source");
+    }
 
     let cli = env!("CARGO_BIN_EXE_mjkb");
     let default_output = working_directory.join("legacy-source.v4.mjkb");
