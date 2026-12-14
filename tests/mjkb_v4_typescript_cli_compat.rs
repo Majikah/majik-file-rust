@@ -112,17 +112,28 @@ fn read_all(path: &Path) -> Vec<u8> {
     bytes
 }
 
+struct InteropContext<'a> {
+    cli: &'a Path,
+    owner_key_file: &'a Path,
+    owner: &'a MajikFileIdentity,
+    participant_key_file: &'a Path,
+    participant: &'a MajikFileIdentity,
+    passphrase: &'a str,
+    working_directory: &'a Path,
+}
+
 fn run_cross_language_case(
-    cli: &Path,
-    owner_key_file: &Path,
-    owner: &MajikFileIdentity,
-    participant_key_file: &Path,
-    participant: &MajikFileIdentity,
-    passphrase: &str,
-    working_directory: &Path,
+    context: &InteropContext<'_>,
     plaintext: &[u8],
     compression_applied: bool,
 ) {
+    let cli = context.cli;
+    let owner_key_file = context.owner_key_file;
+    let owner = context.owner;
+    let participant_key_file = context.participant_key_file;
+    let participant = context.participant;
+    let passphrase = context.passphrase;
+    let working_directory = context.working_directory;
     let suffix = if compression_applied {
         "compressed"
     } else {
@@ -268,28 +279,17 @@ fn typescript_cli_and_rust_decrypt_each_others_multi_recipient_v4_shared_contain
     let marker = b"MJKB V4 TypeScript Rust CLI interop";
     plaintext[..marker.len()].copy_from_slice(marker);
 
-    run_cross_language_case(
-        &cli,
-        &owner_key_file,
-        &owner,
-        &participant_key_file,
-        &participant,
-        &passphrase,
-        &working_directory,
-        &plaintext,
-        false,
-    );
-    run_cross_language_case(
-        &cli,
-        &owner_key_file,
-        &owner,
-        &participant_key_file,
-        &participant,
-        &passphrase,
-        &working_directory,
-        &plaintext,
-        true,
-    );
+    let context = InteropContext {
+        cli: &cli,
+        owner_key_file: &owner_key_file,
+        owner: &owner,
+        participant_key_file: &participant_key_file,
+        participant: &participant,
+        passphrase: &passphrase,
+        working_directory: &working_directory,
+    };
+    run_cross_language_case(&context, &plaintext, false);
+    run_cross_language_case(&context, &plaintext, true);
 }
 
 #[derive(Debug, Deserialize)]
@@ -382,18 +382,8 @@ fn decrypt_rust_container_with_typescript_cli(
     assert_eq!(read_all(plaintext_path), expected_plaintext);
 }
 
-struct PerRecipientInteropContext<'a> {
-    cli: &'a Path,
-    owner_key_file: &'a Path,
-    owner: &'a MajikFileIdentity,
-    participant_key_file: &'a Path,
-    participant: &'a MajikFileIdentity,
-    passphrase: &'a str,
-    working_directory: &'a Path,
-}
-
 fn run_per_recipient_cross_language_case(
-    context: &PerRecipientInteropContext<'_>,
+    context: &InteropContext<'_>,
     plaintext: &[u8],
     compression_applied: bool,
 ) {
@@ -548,7 +538,7 @@ fn typescript_cli_and_rust_decrypt_each_others_v4_per_recipient_containers() {
     let marker = b"MJKB V4 per-recipient two-identity interoperability";
     plaintext[..marker.len()].copy_from_slice(marker);
 
-    let context = PerRecipientInteropContext {
+    let context = InteropContext {
         cli: &cli,
         owner_key_file: &owner_key_file,
         owner: &owner,
