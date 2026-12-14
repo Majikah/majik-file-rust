@@ -4,7 +4,7 @@ use majik_file::{
     core::cbor::mjkb_v4_payload::MjkbV4DistributionMode,
     core::types::{MajikFileCreateOptions, MajikFileIdentity, MajikFileRecipient},
     protocol::v4::MjkbV4ContainerEncryptOptions,
-    MajikFile, MajikFileCreationResult, MajikFileFormatVersion, MajikFileV4,
+    MajikFile, MajikFileFormatVersion, MajikFileV4,
     MajikFileVersionedCreateOptions,
 };
 use majik_key::generate_ml_kem_keypair;
