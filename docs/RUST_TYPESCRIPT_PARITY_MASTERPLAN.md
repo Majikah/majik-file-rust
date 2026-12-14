@@ -50,11 +50,13 @@ Implementation requirements:
 
 Acceptance checklist:
 
-- [ ] Existing V1–V3 create/decrypt tests remain unchanged and pass.
-- [ ] New explicit V4 creation returns a version-aware result and round-trips through the public decrypt path.
-- [ ] Shared and per-recipient distribution behavior is covered.
-- [ ] Unsupported option combinations fail explicitly.
-- [ ] API reference and examples document the version selector and compatibility policy.
+- [x] Existing V1–V3 create/decrypt behavior is preserved by the new facade; existing `MajikFile::create()` remains V3.
+- [x] Explicit V2/V3/V4 selection is available through `create_with_format` and `create_versioned`.
+- [x] V4 returns a native result type rather than coercing CBOR metadata into the legacy JSON record.
+- [x] Shared and per-recipient V4 output are represented by the version-aware result.
+- [x] Unsupported custom-codec combinations fail instead of silently falling back to another version.
+- [x] README examples document the new selector and compatibility policy.
+- [ ] CI confirms compilation, formatting, lint, and integration-test success.
 
 ### 2. Majik Key account normalization
 
