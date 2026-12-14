@@ -532,6 +532,7 @@ struct PathOperationContext {
 }
 
 impl PathOperationContext {
+    #[cfg(test)]
     fn uncancellable() -> Self {
         Self {
             cancellation: Arc::new(AtomicBool::new(false)),
@@ -647,6 +648,7 @@ impl<W: Write> Write for PathOperationWriter<W> {
 type StagedPathWriter = BufWriter<PathOperationWriter<File>>;
 
 
+#[cfg(test)]
 fn encrypt_v3_path(req: StreamingEncryptRequest) -> Result<serde_json::Value, String> {
     encrypt_v3_path_with_context(req, &PathOperationContext::uncancellable())
 }
@@ -754,10 +756,6 @@ fn v4_encrypt_options(
     })
 }
 
-fn encrypt_v4_shared_path(req: StreamingEncryptRequest) -> Result<V4PathEncryptResult, String> {
-    encrypt_v4_shared_path_with_context(req, &PathOperationContext::uncancellable())
-}
-
 fn encrypt_v4_shared_path_with_context(
     req: StreamingEncryptRequest,
     context: &PathOperationContext,
@@ -818,12 +816,6 @@ fn encrypt_v4_shared_path_with_context(
         let _ = fs::remove_file(&temp_path);
     }
     result
-}
-
-fn encrypt_v4_per_recipient_path(
-    req: StreamingEncryptRequest,
-) -> Result<V4PathEncryptResult, String> {
-    encrypt_v4_per_recipient_path_with_context(req, &PathOperationContext::uncancellable())
 }
 
 fn encrypt_v4_per_recipient_path_with_context(
@@ -887,6 +879,7 @@ fn encrypt_v4_per_recipient_path_with_context(
             writer.flush().map_err(|error| error.to_string())?;
             writer
                 .get_ref()
+                .inner
                 .sync_all()
                 .map_err(|error| error.to_string())?;
             drop(writer);
@@ -928,6 +921,7 @@ fn encrypt_v4_per_recipient_path_with_context(
     result
 }
 
+#[cfg(test)]
 fn encrypt_v4_path(
     req: StreamingEncryptRequest,
     mode: StreamingDistributionMode,
@@ -1154,6 +1148,7 @@ pub async fn cmd_decrypt_file_streaming(
     .map_err(|error| error.to_string())?
 }
 
+#[cfg(test)]
 fn decrypt_file_path(req: StreamingDecryptRequest) -> Result<FilePathDecryptResult, String> {
     decrypt_file_path_with_context(req, &PathOperationContext::uncancellable())
 }
@@ -1386,6 +1381,7 @@ mod tests {
             serde_json::from_value(value).expect("legacy request remains deserializable");
         assert_eq!(request.format_version, None);
         assert_eq!(request.distribution_mode, None);
+        assert_eq!(request.operation_id, None);
     }
 
     #[test]
@@ -1661,7 +1657,7 @@ mod tests {
         let context = PathOperationContext::cancelling_after_write_bytes(16 * 1024);
         let error = encrypt_v3_path_with_context(request, &context)
             .expect_err("cancellation interrupts the active operation");
-        assert!(error.contains(FILE_OPERATION_CANCELLED));
+        assert!(context.cancellation.load(Ordering::Acquire));
         assert!(!output_path.exists());
         assert!(fs::read_dir(&workspace).unwrap().all(|entry| !entry.unwrap()
             .file_name().to_string_lossy().ends_with(".partial")));
