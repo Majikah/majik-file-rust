@@ -197,8 +197,8 @@ Acceptance checklist:
 
 1. Version-aware creation facade and metadata/result model. (merged)
 2. Majik Key identity and recipient conversion helpers. (merged)
-3. First-party Majik Signature adapter and V4 signing coverage. (this PR)
-4. Transactional V1–V3 to V4 migration engine.
+3. First-party Majik Signature adapter and V4 signing coverage. (merged)
+4. Transactional V1–V3 to V4 migration engine. (this PR)
 5. CLI migrate command and CLI parity.
 6. Tauri V4 path-based streaming encryption/decryption.
 7. Final parity matrix, interoperability coverage, and release documentation.
@@ -217,5 +217,5 @@ Each PR should remain independently reviewable, include focused tests, and updat
 
 ## Current implementation status
 
-The version-aware creation facade, Majik Key identity adapters, and first-party Majik Signature provider are implemented in the preceding/current implementation PRs. Their acceptance checklists remain pending CI confirmation until the relevant workflows pass. The next major workstream is transactional V1–V3 to V4 migration.
+The version-aware creation facade, Majik Key identity adapters, and first-party Majik Signature provider are merged. The transactional V1–V3 to V4 migration API is implemented in PR #25 and remains pending full CI validation. The CLI migrate command is the next major workstream.
 
