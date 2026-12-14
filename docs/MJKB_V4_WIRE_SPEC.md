@@ -301,18 +301,22 @@ The reader MUST enforce protocol limits and caller-configured lower limits for i
 
 ## 11. TypeScript/Rust conformance vectors and release gates
 
-Before claiming full cross-implementation conformance or changing the Rust default writer to V4, the repositories MUST contain executable, shared vectors for:
+The TypeScript repository publishes fixture version 1 at `test/fixtures/mjkb-v4/conformance-vectors.json`. This Rust repository vendors the exact same file at `tests/fixtures/mjkb-v4/conformance-vectors.json`; the two files MUST remain byte-identical. The Rust integration suite `tests/mjkb_v4_shared_conformance.rs` reads the vendored file directly with `include_str!`, reconstructs the canonical CBOR payloads, and checks the fixture's byte commitments. Expected transcript strings MUST NOT be copied into Rust-only test constants or regenerated independently.
 
-1. Schema-1 CBOR bytes (null metadata, one/multiple recipients, integer and size boundaries).
+The shared corpus has executable Rust coverage for:
+
+1. Schema-1 CBOR bytes (null metadata, multiple recipients, and unsigned 64-bit boundaries).
 2. KEM public-key fingerprint preimage and digest.
-3. HKDF salt, info, PRK, and wrapping-key output.
-4. Wrapper AAD and AES-256-GCM known-answer output.
-5. Metadata digest, chunk AAD, and manifest AAD.
-6. Nonce derivation for counters 0, 1, and maximum supported counter.
-7. Record framing and encrypted final manifest.
-8. Negative cases: duplicate map keys, non-deterministic CBOR, invalid lengths, wrong recipient, tampered wrapper/chunk, counter gaps, truncation, missing manifest, and trailing bytes.
+3. HKDF salt, info, and wrapping-key output.
+4. Wrapper AAD and AES-256-GCM known-answer encryption/decryption, including wrong-recipient AAD and modified ciphertext rejection.
+5. Metadata digest, chunk AAD, manifest AAD, and stream nonce derivation.
+6. Record framing and the encrypted final manifest.
+7. Authenticated stream decryption, staged-output abort on tampering, counter gaps, truncated records, missing manifests, and trailing bytes.
+8. Malformed CBOR: duplicate/out-of-order map keys, non-shortest integers, and forbidden indefinite lengths.
 
-TypeScript MUST encode bytes Rust decodes, and Rust MUST encode bytes TypeScript decodes. Both MUST reject the same malformed and unauthentic inputs. This specification alone is not proof of conformance.
+The fixture uses deterministic synthetic ML-KEM public-key and encapsulation byte patterns plus fixed test secrets. Those values are serialization/transcript test material only; they are not valid ML-KEM inputs and are not historical production artifacts. The encrypted stream vector deliberately bypasses KEM decapsulation so that the record, AEAD, and manifest layer can be tested independently.
+
+The TypeScript and Rust suites consume the same canonical corpus. This demonstrates parity for the vectors each suite executes; it is not a claim that every malformed-input case or every possible V4 container has been exhaustively compared. Keep generated TypeScript/Rust CLI cross-decryption tests, historical provenance-backed V1/V2/V3 fixtures, and independent cryptographic review as separate validation gates. This specification and passing tests are not an independent cryptographic audit.
 
 ## 12. Versioning
 
