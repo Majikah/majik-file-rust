@@ -179,11 +179,7 @@ fn explicit_v3_does_not_silently_fall_back_to_v2_for_custom_compression() {
             "custom"
         }
 
-        fn compress(
-            &self,
-            bytes: &[u8],
-            _level: Option<i32>,
-        ) -> majik_file::Result<Vec<u8>> {
+        fn compress(&self, bytes: &[u8], _level: Option<i32>) -> majik_file::Result<Vec<u8>> {
             Ok(bytes.to_vec())
         }
 
