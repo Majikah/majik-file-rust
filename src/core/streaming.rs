@@ -258,6 +258,29 @@ pub fn encrypt_reader_to_writer<R: Read, W: Write>(
     })
 }
 
+/// Copy plaintext through a zeroizing scratch buffer. Used by authenticated
+/// decrypt paths so stack-allocated copy buffers do not retain plaintext after
+/// normal completion or an I/O error.
+fn copy_with_zeroizing_buffer<R: Read, W: Write>(
+    reader: &mut R,
+    writer: &mut W,
+) -> io::Result<u64> {
+    let mut buffer = Zeroizing::new([0_u8; 64 * 1024]);
+    let mut total = 0_u64;
+
+    loop {
+        let count = reader.read(&mut buffer[..])?;
+        if count == 0 {
+            return Ok(total);
+        }
+
+        writer.write_all(&buffer[..count])?;
+        total = total
+            .checked_add(count as u64)
+            .ok_or_else(|| io::Error::other("stream byte count overflow"))?;
+    }
+}
+
 /// Decrypt an MJKB v3 reader into a writer. V1/v2 remain available through the
 /// existing buffer-based API; this path intentionally refuses those formats.
 pub fn decrypt_reader_to_writer<R: Read, W: Write>(
@@ -331,7 +354,7 @@ pub(crate) fn decrypt_reader_to_writer_with_limits<R: Read, W: Write>(
             frame_decoder.set_content_checksum(ContentChecksum::Verify);
             let mut decoder =
                 StreamingDecoder::new_with_decoder(&mut chunk_reader, frame_decoder);
-            io::copy(&mut decoder, &mut hashing_writer)
+            copy_with_zeroizing_buffer(&mut decoder, &mut hashing_writer)
         } else {
             let mut decoder = StreamingDecoder::new(&mut chunk_reader);
             io::copy(&mut decoder, &mut hashing_writer)
@@ -361,7 +384,7 @@ pub(crate) fn decrypt_reader_to_writer_with_limits<R: Read, W: Write>(
             ));
         }
     } else {
-        io::copy(&mut chunk_reader, &mut hashing_writer).map_err(|error| {
+        copy_with_zeroizing_buffer(&mut chunk_reader, &mut hashing_writer).map_err(|error| {
             MajikFileError::decryption_failed(
                 "Failed while reading authenticated MJKB v3 chunks",
                 Some(Box::new(error)),
@@ -617,6 +640,12 @@ struct ChunkDecryptReader<'a, R: Read> {
     finished: bool,
     cancellation: Option<&'a AtomicBool>,
     authentication_failed: bool,
+}
+
+impl<R: Read> Drop for ChunkDecryptReader<'_, R> {
+    fn drop(&mut self) {
+        self.buffer.zeroize();
+    }
 }
 
 impl<'a, R: Read> ChunkDecryptReader<'a, R> {
