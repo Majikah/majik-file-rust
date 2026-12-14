@@ -66,6 +66,18 @@ manifest, stream lengths, digest, and exact EOF all validate. A source MJKS
 trailer is excluded from the container stream and is not reinterpreted as a
 signature over plaintext.
 
+## Rust and TypeScript parity
+
+The TypeScript SDK 2.x writes MJKB V4 by default. This Rust 1.x crate deliberately
+keeps `MajikFile::create()` on V3 for compatibility and exposes V4 through
+explicit version-aware, CLI, and Tauri APIs. The two package versions are
+independently versioned; matching package numbers are not a compatibility goal.
+
+See the [Rust ↔ TypeScript capability matrix](docs/RUST_TYPESCRIPT_CAPABILITY_MATRIX.md)
+for tested format/API coverage and intentional differences, and the
+[Rust release-readiness note](docs/RUST_RELEASE_READINESS.md) for the remaining
+security, platform, and downstream release gates.
+
 ## Compatibility contract
 
 - New encryption through `MajikFile::create` writes **MJKB v3** (format byte `0x03`).
