@@ -721,7 +721,7 @@ fn migrate_v1_v2<R: Read + Seek, S: MigrationSink>(
     )?;
     let target_container_sha256 = target_writer.finish();
 
-    let source_plaintext_sha256: [u8; 32] = Sha256::digest(&plaintext).into();
+    let source_plaintext_sha256: [u8; 32] = Sha256::digest(plaintext.as_slice()).into();
     Ok(MigrationResult {
         target,
         provenance: provenance(
@@ -975,8 +975,7 @@ mod tests {
             if let Some(limit) = self.fail_after_bytes {
                 let remaining = limit.saturating_sub(self.bytes.len());
                 if remaining == 0 {
-                    return Err(io::Error::new(
-                        io::ErrorKind::Other,
+                    return Err(io::Error::other(
                         "injected migration sink write failure",
                     ));
                 }
