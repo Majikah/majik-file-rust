@@ -21,7 +21,7 @@ fn code(e: MajikFileError) -> MajikFileErrorCode {
 #[test]
 fn create_rejects_empty_data() {
     let id = test_identity("a");
-    let err = MajikFile::create(opts(b"", &id)).unwrap_err();
+    let err = MajikFile::create_v3(opts(b"", &id)).unwrap_err();
     assert_eq!(code(err), MajikFileErrorCode::InvalidInput);
 }
 
@@ -31,7 +31,7 @@ fn create_rejects_blank_user_id() {
     let mut o = opts(TEXT, &id);
     o.user_id = "  ".into();
     assert_eq!(
-        code(MajikFile::create(o).unwrap_err()),
+        code(MajikFile::create_v3(o).unwrap_err()),
         MajikFileErrorCode::InvalidInput
     );
 }
@@ -41,7 +41,7 @@ fn create_rejects_bad_public_key_length() {
     let mut id = test_identity("a");
     id.ml_kem_public_key.truncate(100);
     assert_eq!(
-        code(MajikFile::create(opts(TEXT, &id)).unwrap_err()),
+        code(MajikFile::create_v3(opts(TEXT, &id)).unwrap_err()),
         MajikFileErrorCode::InvalidInput
     );
 }
@@ -50,7 +50,7 @@ fn create_rejects_bad_public_key_length() {
 fn create_rejects_oversize_unless_bypassed() {
     let id = test_identity("a");
     let big = vec![7u8; MAX_FILE_SIZE_BYTES + 1];
-    let err = MajikFile::create(opts(&big, &id)).unwrap_err();
+    let err = MajikFile::create_v3(opts(&big, &id)).unwrap_err();
     assert_eq!(code(err), MajikFileErrorCode::SizeExceeded);
 }
 
@@ -68,7 +68,7 @@ fn create_rejects_too_many_recipients() {
         })
         .collect();
     assert_eq!(
-        code(MajikFile::create(o).unwrap_err()),
+        code(MajikFile::create_v3(o).unwrap_err()),
         MajikFileErrorCode::InvalidInput
     );
 }
@@ -78,7 +78,7 @@ fn create_rejects_too_many_recipients() {
 #[test]
 fn single_roundtrip_and_metadata() {
     let id = test_identity("a");
-    let f = MajikFile::create(opts(TEXT, &id)).unwrap();
+    let f = MajikFile::create_v3(opts(TEXT, &id)).unwrap();
 
     assert!(f.is_single() && !f.is_group());
     assert_eq!(f.kind(), "file");
@@ -99,7 +99,7 @@ fn single_roundtrip_and_metadata() {
 fn single_wrong_key_fails_authentication() {
     let id = test_identity("a");
     let other = test_identity("b");
-    let f = MajikFile::create(opts(TEXT, &id)).unwrap();
+    let f = MajikFile::create_v3(opts(TEXT, &id)).unwrap();
     let err = f.decrypt_binary(&other, None).unwrap_err();
     assert_eq!(code(err), MajikFileErrorCode::DecryptionFailed);
 }
@@ -107,7 +107,7 @@ fn single_wrong_key_fails_authentication() {
 #[test]
 fn decrypt_rejects_bad_secret_key_length() {
     let id = test_identity("a");
-    let f = MajikFile::create(opts(TEXT, &id)).unwrap();
+    let f = MajikFile::create_v3(opts(TEXT, &id)).unwrap();
     let short = [0u8; 10];
     let err = f
         .decrypt_binary(MajikFileDecryptIdentity::new(&id.fingerprint, &short), None)
@@ -118,7 +118,7 @@ fn decrypt_rejects_bad_secret_key_length() {
 #[test]
 fn decrypt_with_metadata_returns_name_mime() {
     let id = test_identity("a");
-    let f = MajikFile::create(opts(TEXT, &id)).unwrap();
+    let f = MajikFile::create_v3(opts(TEXT, &id)).unwrap();
     let m = f.decrypt_with_metadata(&id, None).unwrap();
     assert_eq!(m.bytes, TEXT);
     assert_eq!(m.original_name.as_deref(), Some("hello.txt"));
@@ -131,7 +131,7 @@ fn incompressible_mime_is_stored_uncompressed() {
     let id = test_identity("a");
     let mut o = opts(&vec![1u8; 4096], &id);
     o.original_name = Some("clip.mp4".into());
-    let f = MajikFile::create(o).unwrap();
+    let f = MajikFile::create_v3(o).unwrap();
     let decoded = decode_mjkb(f.to_mjkb().unwrap()).unwrap();
     assert_eq!(decoded.payload.z(), Some(false));
     assert_eq!(f.decrypt_binary(&id, None).unwrap(), vec![1u8; 4096]);
@@ -146,7 +146,7 @@ fn group_roundtrip_for_every_participant() {
     let r2 = test_identity("r2");
     let mut o = opts(TEXT, &owner);
     o.recipients = vec![as_recipient(&r1), as_recipient(&r2)];
-    let f = MajikFile::create(o).unwrap();
+    let f = MajikFile::create_v3(o).unwrap();
 
     assert!(f.is_group());
     assert_eq!(f.participants().len(), 3);
@@ -171,7 +171,7 @@ fn public_only_identity_can_encrypt_group_for_issuer_and_recipients() {
     options.original_name = Some("public-only.txt".into());
     options.recipients = vec![as_recipient(&recipient)];
 
-    let file = MajikFile::create(options).unwrap();
+    let file = MajikFile::create_v3(options).unwrap();
 
     assert!(file.is_group());
     assert_eq!(file.participants().len(), 2);
@@ -186,7 +186,7 @@ fn group_non_participant_is_rejected() {
     let outsider = test_identity("x");
     let mut o = opts(TEXT, &owner);
     o.recipients = vec![as_recipient(&r1)];
-    let f = MajikFile::create(o).unwrap();
+    let f = MajikFile::create_v3(o).unwrap();
     assert_eq!(
         code(f.decrypt_binary(&outsider, None).unwrap_err()),
         MajikFileErrorCode::DecryptionFailed
@@ -199,7 +199,7 @@ fn recipients_are_deduplicated_and_owner_stripped() {
     let r1 = test_identity("r1");
     let mut o = opts(TEXT, &owner);
     o.recipients = vec![as_recipient(&owner), as_recipient(&r1), as_recipient(&r1)];
-    let f = MajikFile::create(o).unwrap();
+    let f = MajikFile::create_v3(o).unwrap();
     assert_eq!(f.participants().len(), 2);
 }
 
@@ -208,7 +208,7 @@ fn only_owner_in_recipients_stays_single() {
     let owner = test_identity("owner");
     let mut o = opts(TEXT, &owner);
     o.recipients = vec![as_recipient(&owner)];
-    assert!(MajikFile::create(o).unwrap().is_single());
+    assert!(MajikFile::create_v3(o).unwrap().is_single());
 }
 
 // ── Binary format ──────────────────────────────────────────────────────────
@@ -229,7 +229,7 @@ fn legacy_create_v2_preserves_binary_header_layout() {
 #[test]
 fn create_defaults_to_v3_and_keeps_v2_available_explicitly() {
     let id = test_identity("default-v3");
-    let file = MajikFile::create(opts(TEXT, &id)).unwrap();
+    let file = MajikFile::create_v3(opts(TEXT, &id)).unwrap();
     let binary = file.to_mjkb().unwrap();
     assert_eq!(binary[4], MJKB_VERSION_STREAMING);
 
@@ -277,7 +277,7 @@ fn decode_rejects_malformed_input() {
         MajikFileErrorCode::FormatError
     );
     let id = test_identity("a");
-    let mut b = MajikFile::create(opts(TEXT, &id))
+    let mut b = MajikFile::create_v3(opts(TEXT, &id))
         .unwrap()
         .to_mjkb()
         .unwrap()
@@ -298,7 +298,7 @@ fn decode_rejects_malformed_input() {
 #[test]
 fn tampered_ciphertext_fails_to_decrypt() {
     let id = test_identity("a");
-    let mut b = MajikFile::create(opts(TEXT, &id))
+    let mut b = MajikFile::create_v3(opts(TEXT, &id))
         .unwrap()
         .to_mjkb()
         .unwrap()
@@ -314,7 +314,7 @@ fn tampered_ciphertext_fails_to_decrypt() {
 #[test]
 fn v3_binary_with_mjks_trailer_remains_decryptable() {
     let id = test_identity("signed-v3");
-    let file = MajikFile::create(opts(TEXT, &id)).unwrap();
+    let file = MajikFile::create_v3(opts(TEXT, &id)).unwrap();
     let mut signed = file.to_mjkb().unwrap().to_vec();
     signed.extend_from_slice(b"{}");
     signed.extend_from_slice(&2u32.to_be_bytes());
@@ -400,7 +400,7 @@ fn custom_codec_is_stamped_and_required_on_decrypt() {
     let id = test_identity("a");
     let mut o = opts(TEXT, &id);
     o.compressor = Some(Arc::new(XorCodec));
-    let f = MajikFile::create(o).unwrap();
+    let f = MajikFile::create_v3(o).unwrap();
     assert_eq!(f.compression_alg(), Some("xor-test"));
     assert_eq!(
         decode_mjkb(f.to_mjkb().unwrap()).unwrap().payload.ca(),
@@ -431,7 +431,7 @@ fn json_roundtrip_with_and_without_binary() {
     let mut o = opts(TEXT, &owner);
     o.recipients = vec![as_recipient(&r)];
     o.compression_level = Some(CompressionPreset::GOOD);
-    let f = MajikFile::create(o).unwrap();
+    let f = MajikFile::create_v3(o).unwrap();
 
     let json = f.to_json().unwrap();
     let text = serde_json::to_string(&json).unwrap();
@@ -455,7 +455,7 @@ fn json_roundtrip_with_and_without_binary() {
 #[test]
 fn from_json_rejects_newer_schema_and_accepts_legacy_zero() {
     let id = test_identity("a");
-    let f = MajikFile::create(opts(TEXT, &id)).unwrap();
+    let f = MajikFile::create_v3(opts(TEXT, &id)).unwrap();
     let mut j = f.to_json().unwrap();
     j.schema_version = FILE_SCHEMA_VERSION + 1;
     assert_eq!(
@@ -469,7 +469,7 @@ fn from_json_rejects_newer_schema_and_accepts_legacy_zero() {
 #[test]
 fn from_json_validates_required_fields() {
     let id = test_identity("a");
-    let mut j = MajikFile::create(opts(TEXT, &id))
+    let mut j = MajikFile::create_v3(opts(TEXT, &id))
         .unwrap()
         .to_json()
         .unwrap();
@@ -482,7 +482,7 @@ fn from_json_validates_required_fields() {
 #[test]
 fn dangerous_json_includes_plaintext_only_after_hydrate() {
     let id = test_identity("a");
-    let mut f = MajikFile::create(opts(TEXT, &id)).unwrap();
+    let mut f = MajikFile::create_v3(opts(TEXT, &id)).unwrap();
     assert!(f.to_dangerous_json().unwrap().decrypted_base64.is_none());
     f.decrypt_hydrate(&id, None).unwrap();
     let d = f.to_dangerous_json().unwrap();
@@ -492,7 +492,7 @@ fn dangerous_json_includes_plaintext_only_after_hydrate() {
 #[test]
 fn legacy_stamp_nested_file_json_defaults_missing_schema_and_crypto_suite() {
     let identity = test_identity("legacy-stamp");
-    let file = MajikFile::create(opts(TEXT, &identity)).unwrap();
+    let file = MajikFile::create_v3(opts(TEXT, &identity)).unwrap();
     let binary = file.to_mjkb().unwrap().to_vec();
 
     let mut file_json = serde_json::to_value(file.to_json().unwrap()).unwrap();
@@ -530,7 +530,7 @@ fn legacy_stamp_nested_file_json_defaults_missing_schema_and_crypto_suite() {
 #[test]
 fn current_schema_json_defaults_missing_crypto_suite_fields() {
     let identity = test_identity("current-missing-suite");
-    let file = MajikFile::create(opts(TEXT, &identity)).unwrap();
+    let file = MajikFile::create_v3(opts(TEXT, &identity)).unwrap();
     let mut json = serde_json::to_value(file.to_json().unwrap()).unwrap();
     let fields = json.as_object_mut().unwrap();
     fields.remove("kem_alg");
@@ -546,7 +546,7 @@ fn current_schema_json_defaults_missing_crypto_suite_fields() {
 #[test]
 fn hydrate_then_secure_lock() {
     let id = test_identity("a");
-    let mut f = MajikFile::create(opts(TEXT, &id)).unwrap();
+    let mut f = MajikFile::create_v3(opts(TEXT, &id)).unwrap();
     assert!(!f.has_decrypted_file());
     f.decrypt_hydrate(&id, None).unwrap();
     assert_eq!(f.decrypted_file(), Some(TEXT));
@@ -558,9 +558,9 @@ fn hydrate_then_secure_lock() {
 fn batch_decrypt_collects_errors_and_batch_lock_counts() {
     let me = test_identity("me");
     let other = test_identity("other");
-    let mut mine = MajikFile::create(opts(TEXT, &me)).unwrap();
+    let mut mine = MajikFile::create_v3(opts(TEXT, &me)).unwrap();
     mine.attach_binary(mine.to_mjkb().unwrap().to_vec()); // no-op re-attach
-    let theirs = MajikFile::create(opts(b"not for me", &other)).unwrap();
+    let theirs = MajikFile::create_v3(opts(b"not for me", &other)).unwrap();
     let theirs_id = theirs.id().to_string();
 
     let mut files = vec![mine, theirs];
@@ -583,7 +583,7 @@ fn batch_decrypt_collects_errors_and_batch_lock_counts() {
 fn sign_attach_verify_remove() {
     let id = test_identity("a");
     let p = MockSignatures;
-    let mut f = MajikFile::create(opts(TEXT, &id)).unwrap();
+    let mut f = MajikFile::create_v3(opts(TEXT, &id)).unwrap();
     assert!(!f.is_signed());
 
     let sig = f
@@ -611,7 +611,7 @@ fn sign_attach_verify_remove() {
 fn sign_requires_binary_and_attach_rejects_garbage() {
     let id = test_identity("a");
     let p = MockSignatures;
-    let mut f = MajikFile::create(opts(TEXT, &id)).unwrap();
+    let mut f = MajikFile::create_v3(opts(TEXT, &id)).unwrap();
     assert_eq!(
         code(f.attach_signature(&p, "").unwrap_err()),
         MajikFileErrorCode::InvalidInput
@@ -647,7 +647,7 @@ fn create_and_sign_works() {
 fn signed_mjkb_trailer_roundtrip() {
     let id = test_identity("a");
     let p = MockSignatures;
-    let mut f = MajikFile::create(opts(TEXT, &id)).unwrap();
+    let mut f = MajikFile::create_v3(opts(TEXT, &id)).unwrap();
     assert_eq!(
         code(f.to_signed_mjkb(&p).unwrap_err()),
         MajikFileErrorCode::InvalidInput
@@ -679,7 +679,7 @@ fn signed_mjkb_trailer_roundtrip() {
 fn tampered_signed_binary_fails_verification() {
     let id = test_identity("a");
     let p = MockSignatures;
-    let mut f = MajikFile::create(opts(TEXT, &id)).unwrap();
+    let mut f = MajikFile::create_v3(opts(TEXT, &id)).unwrap();
     f.sign(&p, &"signer-A".to_string(), &SignOptions::default())
         .unwrap();
     let mut signed = f.to_signed_mjkb(&p).unwrap();
@@ -696,7 +696,7 @@ fn ownership_and_participant_checks() {
     let stranger = test_identity("s");
     let mut o = opts(TEXT, &owner);
     o.recipients = vec![as_recipient(&r)];
-    let f = MajikFile::create(o).unwrap();
+    let f = MajikFile::create_v3(o).unwrap();
 
     assert!(f.user_is_owner("user-1"));
     assert!(!f.user_is_owner("user-2"));
@@ -725,7 +725,7 @@ fn can_decrypt_mjkb_paths() {
     // group: fingerprint fast path
     let mut o = opts(TEXT, &owner);
     o.recipients = vec![as_recipient(&r)];
-    let g = MajikFile::create(o).unwrap();
+    let g = MajikFile::create_v3(o).unwrap();
     let gb = g.to_mjkb().unwrap();
     assert!(MajikFile::can_decrypt_mjkb(
         gb,
@@ -753,7 +753,7 @@ fn can_decrypt_mjkb_paths() {
     ));
 
     // single: needs the secret key
-    let s = MajikFile::create(opts(TEXT, &owner)).unwrap();
+    let s = MajikFile::create_v3(opts(TEXT, &owner)).unwrap();
     let sb = s.to_mjkb().unwrap();
     assert!(!MajikFile::can_decrypt_mjkb(
         sb,
@@ -786,9 +786,9 @@ fn can_decrypt_mjkb_paths() {
 #[test]
 fn duplicate_detection() {
     let id = test_identity("a");
-    let a = MajikFile::create(opts(TEXT, &id)).unwrap();
-    let b = MajikFile::create(opts(TEXT, &id)).unwrap();
-    let c = MajikFile::create(opts(b"different", &id)).unwrap();
+    let a = MajikFile::create_v3(opts(TEXT, &id)).unwrap();
+    let b = MajikFile::create_v3(opts(TEXT, &id)).unwrap();
+    let c = MajikFile::create_v3(opts(b"different", &id)).unwrap();
     assert!(a.is_duplicate_of(&b));
     assert!(!a.is_duplicate_of(&c));
     assert!(MajikFile::would_be_duplicate(TEXT, a.file_hash()));
@@ -799,7 +799,7 @@ fn duplicate_detection() {
 fn stats_and_size_helpers() {
     let id = test_identity("a");
     let data = vec![b'a'; 10_000];
-    let f = MajikFile::create(opts(&data, &id)).unwrap();
+    let f = MajikFile::create_v3(opts(&data, &id)).unwrap();
     let s = f.get_stats();
     assert_eq!(s.size_original_human, "9.77 KB");
     assert!(s.compression_ratio_pct > 0.0);

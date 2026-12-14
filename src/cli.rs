@@ -24,8 +24,8 @@ Quick start:
   mjkb validate ./report.pdf.mjkb
   mjkb algorithms
 
-New encryption defaults to MJKB V3. MJKB V4 is explicit:
-  mjkb encrypt ./report.pdf --key ./owner.mjkkey --format v4
+New encryption defaults to MJKB V4. Use V3 only for legacy compatibility:
+  mjkb encrypt ./report.pdf --key ./owner.mjkkey --format v3
   mjkb encrypt ./report.pdf --key ./owner.mjkkey --recipient ./bob.mjkkey \\
     --format v4 --distribution per-recipient --output ./recipients/
 
@@ -111,12 +111,12 @@ mod parser_tests {
     use super::*;
 
     #[test]
-    fn encrypt_defaults_to_v3() {
+    fn encrypt_defaults_to_v4() {
         let parsed =
             Cli::try_parse_from(["mjkb", "encrypt", "input.bin", "--key", "owner.mjkkey"]).unwrap();
         match parsed.command {
             Commands::Encrypt(args) => {
-                assert_eq!(args.format, crate::cli_core::types::OutputFormat::V3);
+                assert_eq!(args.format, crate::cli_core::types::OutputFormat::V4);
                 assert_eq!(
                     args.distribution,
                     crate::cli_core::types::Distribution::Shared

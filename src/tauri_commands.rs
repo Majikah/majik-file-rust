@@ -136,7 +136,8 @@ pub struct KeypairResult {
 pub struct EncryptResult {
     /// Encrypted .mjkb binary bytes — upload this to R2.
     pub mjkb_bytes: Vec<u8>,
-    /// Supabase row metadata — insert this into the majik_files table.
+    /// Format-aware metadata. V4 returns an application envelope rather than
+    /// a legacy JSON record; V2/V3 return the established record shape.
     pub metadata: serde_json::Value,
 }
 
@@ -157,7 +158,7 @@ pub struct EncryptRequest {
     pub compression_level: Option<i32>,
     #[serde(default)]
     pub bypass_size_limit: bool,
-    /// Defaults to MJKB v3. Set to 2 only for legacy consumers.
+    /// Defaults to MJKB V4. Set to 2 or 3 only for compatibility consumers.
     #[serde(default)]
     pub format_version: Option<u8>,
 }
@@ -264,12 +265,13 @@ pub fn cmd_generate_ml_kem_keypair() -> KeypairResult {
     }
 }
 
-/// Encrypt a file and return the .mjkb bytes + Supabase metadata.
+/// Encrypt an in-memory file and return MJKB bytes plus format-aware metadata.
+///
+/// The default request format is V4. V4 metadata is returned as an application
+/// envelope and is not a legacy `MajikFileJson` database row.
 #[tauri::command]
 pub fn cmd_encrypt_file(req: EncryptRequest) -> Result<EncryptResult, String> {
-    let format_version = req
-        .format_version
-        .unwrap_or(crate::core::crypto::constants::MJKB_VERSION_STREAMING);
+    let format_version = req.format_version.unwrap_or(MJKB_V4_FORMAT_VERSION);
     let options = MajikFileCreateOptions {
         data: req.data,
         user_id: req.user_id,
@@ -283,24 +285,43 @@ pub fn cmd_encrypt_file(req: EncryptRequest) -> Result<EncryptResult, String> {
         compressor: None,
     };
 
-    let file = match format_version {
-        crate::core::crypto::constants::MJKB_VERSION_STREAMING => MajikFile::create(options),
-        crate::core::crypto::constants::MJKB_VERSION => MajikFile::create_v2(options),
-        other => {
-            return Err(format!(
-                "Unsupported requested MJKB format version: {other}"
-            ))
+    let (mjkb_bytes, metadata) = match format_version {
+        MJKB_V4_FORMAT_VERSION => {
+            let created = MajikFile::create(options)
+                .map_err(|error| error.to_string())?
+                .into_v4()
+                .ok_or_else(|| "Default V4 creation returned a non-V4 result".to_string())?;
+            if created.containers.len() != 1 {
+                return Err("The byte-buffer Tauri command expects one shared V4 container".to_string());
+            }
+            let container = created.containers.into_iter().next()
+                .ok_or_else(|| "V4 creation returned no encrypted container".to_string())?;
+            let metadata = serde_json::json!({
+                "formatVersion": MJKB_V4_FORMAT_VERSION,
+                "recordId": created.record_id,
+                "userId": created.user_id,
+                "distribution": "shared",
+            });
+            (container.encrypted.binary, metadata)
         }
-    }
-    .map_err(|e| e.to_string())?;
-    let mjkb_bytes = file.to_mjkb().map_err(|e| e.to_string())?.to_vec();
-    let json = file.to_json().map_err(|e| e.to_string())?;
-    let metadata = serde_json::to_value(&json).map_err(|e| e.to_string())?;
+        crate::core::crypto::constants::MJKB_VERSION_STREAMING => {
+            let file = MajikFile::create_v3(options).map_err(|error| error.to_string())?;
+            let bytes = file.to_mjkb().map_err(|error| error.to_string())?.to_vec();
+            let metadata = serde_json::to_value(file.to_json().map_err(|error| error.to_string())?)
+                .map_err(|error| error.to_string())?;
+            (bytes, metadata)
+        }
+        crate::core::crypto::constants::MJKB_VERSION => {
+            let file = MajikFile::create_v2(options).map_err(|error| error.to_string())?;
+            let bytes = file.to_mjkb().map_err(|error| error.to_string())?.to_vec();
+            let metadata = serde_json::to_value(file.to_json().map_err(|error| error.to_string())?)
+                .map_err(|error| error.to_string())?;
+            (bytes, metadata)
+        }
+        other => return Err(format!("Unsupported requested MJKB format version: {other}")),
+    };
 
-    Ok(EncryptResult {
-        mjkb_bytes,
-        metadata,
-    })
+    Ok(EncryptResult { mjkb_bytes, metadata })
 }
 
 /// Decrypt a .mjkb binary and return the plaintext bytes.
@@ -975,8 +996,8 @@ fn encrypt_v4_path_with_context(
 }
 
 /// File-path encryption keeps file contents in native Rust rather than passing
-/// a byte array through Tauri IPC. Missing formatVersion preserves the V3
-/// request and response contract; V4 is an explicit opt-in.
+/// a byte array through Tauri IPC. Missing formatVersion selects MJKB V4;
+/// V2 and V3 remain explicit compatibility choices.
 #[tauri::command]
 pub async fn cmd_encrypt_file_streaming(
     req: StreamingEncryptRequest,
@@ -986,7 +1007,7 @@ pub async fn cmd_encrypt_file_streaming(
     tauri::async_runtime::spawn_blocking(move || {
         let format_version = req
             .format_version
-            .unwrap_or(crate::core::crypto::constants::MJKB_VERSION_STREAMING);
+            .unwrap_or(MJKB_V4_FORMAT_VERSION);
         let result = match format_version {
             crate::core::crypto::constants::MJKB_VERSION_STREAMING => {
                 if req.distribution_mode.is_some() {

@@ -5,7 +5,7 @@
 **Suite:** `suite:mjkb-v4-ml-kem-768-hkdf-sha256-aes-256-gcm-sha-256-zstd-chunked-v1`  
 **Stream profile:** `stream:aes-256-gcm-chunked-v1`
 
-This is the byte-level implementation contract for MJKB V4. The TypeScript SDK writes this format by default through `MajikFile.create()`; the Rust SDK provides explicit V4 creation through `MajikFileV4` while retaining its V3 `MajikFile::create()` default. Both SDKs retain version-specific V1–V3 compatibility readers. Once V4 is selected from the fixed header version byte, a parse or authentication failure MUST NOT trigger a legacy fallback.
+This is the byte-level implementation contract for MJKB V4. Both the TypeScript SDK and Rust SDK write this format by default through their `MajikFile.create()` APIs. Rust returns native V4 CBOR metadata through `MajikFileCreationResult::V4`; V2/V3 remain explicit compatibility writers and V1–V3 remain readable. Once V4 is selected from the fixed header version byte, a parse or authentication failure MUST NOT trigger a legacy fallback.
 
 The Rust port implements the V4 header, deterministic-CBOR payload, recipient wrapping, authenticated record stream, and shared/per-recipient container orchestration. CI verifies cross-decryption interoperability between the Rust and TypeScript CLIs. The cryptographic suite and byte-level rules below remain normative for both implementations.
 

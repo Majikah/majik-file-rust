@@ -15,8 +15,9 @@
 //! signature string.
 //!
 //! ## .mjkb formats
-//! v1/v2 use a single AES-GCM ciphertext; v3 uses independently authenticated
-//! chunks and a final authenticated manifest. `MajikFile::create` writes v3.
+//! V1/V2 use legacy single-message AES-GCM. V3 uses authenticated chunks and a
+//! final authenticated manifest. `MajikFile::create` writes V4; `create_v2`
+//! and `create_v3` remain explicit JSON-record compatibility writers.
 
 use std::any::Any;
 use std::borrow::Cow;
@@ -46,6 +47,7 @@ pub const MJKB_MIME_TYPE: &str = "application/vnd.majikah.bundle";
 // ── Batch / core types ─────────────────────────────────────────────────────
 
 #[derive(Debug, Clone)]
+/// Failure details for one file in a batch decryption operation.
 pub struct BatchDecryptError {
     pub id: String,
     pub reason: String,
@@ -60,6 +62,7 @@ pub struct BatchDecryptResult {
 }
 
 #[derive(Debug, Clone, Copy)]
+/// Counts of records locked and records with no decrypted state to clear.
 pub struct BatchLockResult {
     pub locked: usize,
     /// Files with nothing hydrated.
@@ -81,6 +84,7 @@ pub struct EncryptCoreResult {
     pub compression_alg: Option<String>,
 }
 
+/// Borrowed inputs supplied to the shared V2/V3 core encryption routine.
 pub struct EncryptCoreInput<'a> {
     pub data: &'a [u8],
     pub identity: &'a MajikFileEncryptionIdentity,
@@ -94,6 +98,7 @@ pub struct EncryptCoreInput<'a> {
     pub pre_process_extra: Option<&'a dyn Any>,
 }
 
+/// Data and MIME metadata returned by an encryption preprocessing hook.
 pub struct PreProcessed<'a> {
     pub bytes: Cow<'a, [u8]>,
     pub mime_type: Option<String>,
@@ -120,6 +125,7 @@ pub trait MajikFileHooks {
 }
 
 #[derive(Debug, Clone, Copy, Default)]
+/// Default no-op preprocessing and MIME compression-policy hooks.
 pub struct DefaultHooks;
 impl MajikFileHooks for DefaultHooks {}
 
@@ -134,6 +140,7 @@ pub struct DecryptedWithMetadata {
 }
 
 #[derive(Debug, Clone, Default)]
+/// Optional settings for a non-decrypting recipient-access check.
 pub struct CanDecryptMjkbOptions {
     /// Force a full trial decrypt even on a group fingerprint match.
     pub strict: bool,
@@ -152,6 +159,10 @@ fn blank(s: &Option<String>) -> bool {
 
 // ── MajikFile ──────────────────────────────────────────────────────────────
 
+/// Legacy JSON-backed file record and compatibility facade for MJKB V1–V3.
+///
+/// This type also dispatches decryption for V4 binaries, but does not model
+/// native V4 CBOR metadata. New V4 creation returns `MajikFileCreationResult::V4`.
 pub struct MajikFile {
     id: String,
     schema_version: u32,
@@ -492,19 +503,19 @@ impl MajikFile {
 
     // ── Create ─────────────────────────────────────────────────────────────
 
-    /// Create a new MJKB v3 file by default.
+    /// Create a legacy JSON-backed MJKB V3 file explicitly.
     ///
-    /// This convenience API accepts in-memory bytes and therefore retains the
-    /// input and resulting container in memory. For very large files, use
-    /// encrypt_reader_to_writer or the Tauri path-based streaming command.
+    /// This compatibility writer is retained for consumers that still need
+    /// the V3 record model. New application code should use
+    /// `MajikFile::create()`, which writes V4 by default.
     ///
-    /// Custom legacy compression codecs remain available through create_v2;
-    /// MJKB v3 currently standardizes streaming compression on Zstandard.
-    pub fn create(options: MajikFileCreateOptions) -> Result<MajikFile> {
-        // Preserve historical custom-codec behavior until the v3 wire format
-        // defines an interoperable streaming contract for arbitrary codecs.
+    /// This in-memory API retains the input and resulting container in memory.
+    /// Custom compression codecs are supported only by `create_v2()`.
+    pub fn create_v3(options: MajikFileCreateOptions) -> Result<MajikFile> {
         if options.compressor.is_some() {
-            return Self::create_v2(options);
+            return Err(MajikFileError::invalid_input(
+                "Custom compression codecs are supported by MJKB V2 only. Use create_v2() or remove the custom codec.",
+            ));
         }
 
         MajikFileValidator::assert_user_id(Some(&options.user_id))?;
@@ -567,8 +578,9 @@ impl MajikFile {
 
     /// Explicitly create a legacy-compatible MJKB v2 file.
     ///
-    /// Use this only when a downstream consumer has not yet implemented v3.
-    /// The standard create() API writes v3.
+    /// Use this only when a downstream consumer requires the V2 record format.
+    /// New application code should use `create()` for V4, or `create_v3()`
+    /// for the V3 compatibility format.
     pub fn create_v2(options: MajikFileCreateOptions) -> Result<MajikFile> {
         MajikFileValidator::assert_user_id(Some(&options.user_id))?;
 
@@ -618,13 +630,17 @@ impl MajikFile {
         Self::from_parts(json, Some(core.binary), core.is_group)
     }
 
+    /// Create a legacy V3 JSON-backed record and attach an MJKS signature.
+    ///
+    /// For V4, create the container with `MajikFile::create()` and sign its
+    /// exact encrypted bytes with `sign_mjkb_binary()`.
     pub fn create_and_sign<P: SignatureProvider>(
         options: MajikFileCreateOptions,
         provider: &P,
         key: &P::SigningKey,
         sign_options: &SignOptions,
     ) -> Result<MajikFile> {
-        let mut file = Self::create(options)?;
+        let mut file = Self::create_v3(options)?;
         file.sign(provider, key, sign_options)?;
         Ok(file)
     }

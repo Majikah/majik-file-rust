@@ -25,8 +25,8 @@ pub struct EncryptArgs {
     /// Additional recipient account. Repeat for multiple recipients.
     #[arg(long = "recipient", action = clap::ArgAction::Append)]
     pub recipients: Vec<PathBuf>,
-    /// Wire format. V3 is the stable default; V4 is explicitly opt-in.
-    #[arg(long = "format", value_enum, default_value = "v3")]
+    /// Wire format. V4 is the default; select V3 only for compatibility.
+    #[arg(long = "format", value_enum, default_value = "v4")]
     pub format: OutputFormat,
     /// V4 distribution model. V3 always produces one shared container.
     #[arg(long, value_enum, default_value = "shared")]
@@ -124,7 +124,7 @@ pub struct ValidateArgs {
 
 #[derive(Debug, Subcommand)]
 pub enum Commands {
-    /// Encrypt one file into MJKB V3 (default) or explicit V4.
+    /// Encrypt one file into MJKB V4 (default) or explicit V3 compatibility format.
     Encrypt(EncryptArgs),
     /// Decrypt MJKB V1âV4 into an atomically published output file.
     Decrypt(DecryptArgs),

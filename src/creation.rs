@@ -1,8 +1,8 @@
 //! Version-aware creation facade for MJKB V2–V4.
 //!
-//! The existing `MajikFile::create()` API remains V3 by default. This module
-//! adds an explicit format selector and a result type that keeps the V4 CBOR
-//! artifact distinct from the legacy JSON-backed `MajikFile` record.
+//! `MajikFile::create()` writes MJKB V4 by default. V2 and V3 remain available
+//! through explicit compatibility methods and the version selector. The
+//! result type keeps native V4 CBOR metadata distinct from legacy JSON records.
 
 use crate::core::cbor::mjkb_v4_payload::MjkbV4FileMetadata;
 use crate::core::crypto::constants::{
@@ -185,14 +185,29 @@ impl MajikFileCreationResult {
 }
 
 impl MajikFile {
+    /// Create a new encrypted file using MJKB V4 by default.
+    ///
+    /// V4 returns native deterministic-CBOR metadata and encrypted containers;
+    /// V2/V3 return the legacy JSON-backed record. Use `create_v2()` or
+    /// `create_v3()` when a downstream consumer requires a legacy record.
+    ///
+    /// This in-memory convenience API enforces the configured file-size
+    /// ceiling. Use the V4 reader/writer APIs for large inputs.
+    pub fn create(options: MajikFileCreateOptions) -> Result<MajikFileCreationResult> {
+        Self::create_versioned(MajikFileVersionedCreateOptions::new(
+            options,
+            MajikFileFormatVersion::V4,
+        ))
+    }
+
     /// Create a file using an explicit MJKB format version.
     ///
     /// This convenience method uses shared V4 distribution and the default
     /// MIME-based V4 compression policy. Use `create_versioned` to select
     /// per-recipient distribution or override V4 stream options.
     ///
-    /// Existing `MajikFile::create()` behavior is unchanged and continues
-    /// to create V3 in the current 1.x compatibility line.
+    /// Use `MajikFile::create_v3()` for an explicit V3 compatibility write.
+    /// The default `MajikFile::create()` method writes V4.
     pub fn create_with_format(
         options: MajikFileCreateOptions,
         format_version: MajikFileFormatVersion,
@@ -226,7 +241,7 @@ impl MajikFile {
                         "Custom compression codecs are supported by MJKB V2, not V3. Select V2 explicitly or remove the custom codec.",
                     ));
                 }
-                let file = Self::create(options.file)?;
+                let file = Self::create_v3(options.file)?;
                 Ok(MajikFileCreationResult::Legacy {
                     format_version: MajikFileFormatVersion::V3,
                     file: Box::new(file),
@@ -257,7 +272,7 @@ impl MajikFile {
         MajikFileValidator::assert_size_within_limit(
             file_options.data.len(),
             MAX_FILE_SIZE_BYTES,
-            false,
+            file_options.bypass_size_limit,
         )?;
 
         let mime_type = file_options.mime_type.clone().or_else(|| {
