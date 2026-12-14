@@ -164,7 +164,6 @@ pub struct MigrationResult {
 }
 
 struct SourceEnvelope {
-    artifact_len: u64,
     container_len: u64,
     signature_raw_bytes: Option<Vec<u8>>,
 }
@@ -442,7 +441,6 @@ fn prepare_source_envelope<R: Read + Seek>(
     };
 
     Ok(SourceEnvelope {
-        artifact_len,
         container_len,
         signature_raw_bytes,
     })
