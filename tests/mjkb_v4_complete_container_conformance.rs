@@ -34,14 +34,20 @@ fn hex_bytes(value: &Value) -> Vec<u8> {
     hex::decode(string(value)).expect("fixture hex must be valid")
 }
 
-fn deterministic_identity(root: &Value, seed: &mut [u8]) -> MajikFileIdentity {
+fn deterministic_identity(
+    root: &Value,
+    seed: &mut [u8],
+    verify_fixture_public_key: bool,
+) -> MajikFileIdentity {
     let keypair =
         derive_ml_kem_keypair_from_seed(seed).expect("fixture ML-KEM-768 seed must derive");
-    assert_eq!(
-        hex::encode(&keypair.public_key),
-        string(&root["identity"]["kemPublicKeyHex"]),
-        "Rust ML-KEM-768 key derivation must match the TypeScript fixture public key"
-    );
+    if verify_fixture_public_key {
+        assert_eq!(
+            hex::encode(&keypair.public_key),
+            string(&root["identity"]["kemPublicKeyHex"]),
+            "Rust ML-KEM-768 key derivation must match the TypeScript fixture public key"
+        );
+    }
 
     MajikFileIdentity {
         public_key: string(&root["identity"]["publicKey"]).to_string(),
@@ -110,7 +116,7 @@ fn decrypts_the_canonical_complete_shared_container_with_valid_ml_kem_material()
     assert_eq!(vector["testOnly"].as_bool(), Some(true));
 
     let mut seed = hex_bytes(&vector["identity"]["kemKeySeedHex"]);
-    let identity = deterministic_identity(vector, &mut seed);
+    let identity = deterministic_identity(vector, &mut seed, true);
     seed.fill(0);
 
     let container = hex_bytes(&vector["containerHex"]);
@@ -159,7 +165,7 @@ fn decrypts_the_canonical_complete_shared_container_with_valid_ml_kem_material()
     assert_eq!(result.metadata.payload.recipients.len(), 1);
     assert_eq!(
         result.metadata.payload.file.name.as_deref(),
-        Some(string(&vector["identity"]["publicKey"])).map(|_| "shared-container-vector.txt")
+        Some("shared-container-vector.txt")
     );
     assert_eq!(
         result.metadata.payload.file.mime_type.as_deref(),
@@ -207,7 +213,7 @@ fn rejects_a_mismatched_local_ml_kem_keypair_for_the_same_account_identity() {
     let vector = &root["completeContainer"];
     let mut wrong_seed = hex_bytes(&vector["identity"]["kemKeySeedHex"]);
     wrong_seed[0] ^= 0x80;
-    let wrong_identity = deterministic_identity(vector, &mut wrong_seed);
+    let wrong_identity = deterministic_identity(vector, &mut wrong_seed, false);
     wrong_seed.fill(0);
 
     assert_decryption_aborts(
