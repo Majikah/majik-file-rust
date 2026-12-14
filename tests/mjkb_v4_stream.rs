@@ -275,7 +275,7 @@ fn manifest_codec_rejects_noncanonical_or_oversized_payloads() {
 }
 
 
-fn assert_stream_rejected_without_commit(stream: &[u8], content_key: &[u8; 32]) {
+fn assert_stream_rejected_without_commit(stream: &[u8], content_key: &[u8]) {
     let mut source = stream;
     let mut staging = MemoryStagingSink::default();
     let result = decrypt_mjkb_v4_container_stream(
