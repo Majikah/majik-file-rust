@@ -215,7 +215,7 @@ Each PR should remain independently reviewable, include focused tests, and updat
 - Do not change the V3 default in a non-breaking release.
 - Keep the MJKB V4 wire format and shared conformance vectors unchanged unless a separately reviewed protocol change is proposed.
 
-## Current PR scope
+## Current implementation status
 
-This kickoff PR adds the parity plan and links it from the README. It does not implement or claim completion of the runtime workstreams above. The version-aware creation facade and Majik Key identity adapters are implemented. The current implementation sequence is tracked above; the next remaining major workstream after signature integration is transactional V1–V3 to V4 migration.
+The version-aware creation facade, Majik Key identity adapters, and first-party Majik Signature provider are implemented in the preceding/current implementation PRs. Their acceptance checklists remain pending CI confirmation until the relevant workflows pass. The next major workstream is transactional V1–V3 to V4 migration.
 
