@@ -1,8 +1,8 @@
 //! Cross-language MJKB V4 interoperability using the public TypeScript CLI.
 //!
-//! This test is intentionally ignored in ordinary cargo test runs. CI builds
-//! the TypeScript SDK, generates one real Majik Key .mjkkey account, then runs
-//! this test with the CLI and fixture paths supplied through the environment.
+//! These tests are intentionally ignored in ordinary cargo test runs. CI builds
+//! the TypeScript SDK, generates two real Majik Key .mjkkey accounts, then runs
+//! the tests with the CLI and fixture paths supplied through the environment.
 
 use std::fs::{self, File};
 use std::io::Read;
@@ -17,9 +17,8 @@ use majik_file::core::types::{MajikFileEncryptionIdentity, MajikFileIdentity};
 use majik_file::protocol::v4::{
     decrypt_mjkb_v4_per_recipient_container, decrypt_mjkb_v4_shared_container,
     encrypt_mjkb_v4_per_recipient_container, encrypt_mjkb_v4_shared_container,
-    MjkbV4ContainerEncryptOptions, MjkbV4DecryptIdentity, MjkbV4DecryptOptions,
-    MjkbV4FileMetadata, MjkbV4PerRecipientContainerEncryptInput,
-    MjkbV4SharedContainerEncryptInput, MjkbV4StagingSink,
+    MjkbV4ContainerEncryptOptions, MjkbV4DecryptIdentity, MjkbV4DecryptOptions, MjkbV4FileMetadata,
+    MjkbV4PerRecipientContainerEncryptInput, MjkbV4SharedContainerEncryptInput, MjkbV4StagingSink,
 };
 use serde::Deserialize;
 
@@ -262,7 +261,6 @@ fn typescript_cli_and_rust_decrypt_each_others_v4_containers() {
     );
 }
 
-
 #[derive(Debug, Deserialize)]
 struct PerRecipientCliResult {
     outputs: Vec<PerRecipientCliOutput>,
@@ -450,12 +448,7 @@ fn run_per_recipient_cross_language_case(
         assert!(wrong_staging.bytes.is_empty());
     }
 
-    decrypt_per_recipient_output(
-        &owner_ts_container,
-        owner,
-        plaintext,
-        &owner_rust_plaintext,
-    );
+    decrypt_per_recipient_output(&owner_ts_container, owner, plaintext, &owner_rust_plaintext);
     decrypt_per_recipient_output(
         &participant_ts_container,
         participant,
@@ -465,12 +458,7 @@ fn run_per_recipient_cross_language_case(
 
     // Rust independently creates one container per identity. The public TS
     // CLI decrypts each with the matching encrypted .mjkkey account.
-    encrypt_rust_per_recipient_output(
-        &owner_rust_container,
-        owner,
-        plaintext,
-        compression_applied,
-    );
+    encrypt_rust_per_recipient_output(&owner_rust_container, owner, plaintext, compression_applied);
     encrypt_rust_per_recipient_output(
         &participant_rust_container,
         participant,
@@ -496,7 +484,7 @@ fn run_per_recipient_cross_language_case(
 }
 
 #[test]
-#[ignore = "requires two TypeScript CLI builds and Majik Key fixtures from the interop CI job"]
+#[ignore = "requires the TypeScript CLI build and two Majik Key fixtures from the interop CI job"]
 fn typescript_cli_and_rust_decrypt_each_others_v4_per_recipient_containers() {
     let cli = required_env("MAJIK_FILE_TS_CLI");
     let owner_key_file = required_env("MAJIK_FILE_TS_KEY");
