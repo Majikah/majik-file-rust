@@ -339,3 +339,7 @@ Developed by **Josef Elijah Fabian (Zelijah)** | [Majikah Solutions OPC](https:/
 
 - **Business Email**: [business@thezelijah.world](mailto:business@thezelijah.world)
 - **Official Website**: [https://www.thezelijah.world](https://www.thezelijah.world)
+
+## Rust/TypeScript parity roadmap
+
+The Rust crate has substantial MJKB V4 protocol interoperability with the TypeScript SDK. Public API, migration, signing, Majik Key conversion, CLI, and Tauri parity are being tracked separately from the wire-format work. See the [Rust/TypeScript SDK parity master plan](docs/RUST_TYPESCRIPT_PARITY_MASTERPLAN.md) for the current baseline, scope, acceptance criteria, and PR sequence. Browser/WASM integration is explicitly out of scope for that initiative.
