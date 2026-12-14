@@ -21,8 +21,11 @@ pub type MajikKeyFingerprint = String;
 /// Pluggable compression. `alg` is stamped into payload `ca` / JSON
 /// `compression_alg` and is the key used to find the codec again on decrypt.
 pub trait CompressionCodec: Send + Sync {
+    /// Return the stable algorithm identifier written to the container metadata.
     fn alg(&self) -> &str;
+    /// Compress one input buffer using the optional algorithm-specific level.
     fn compress(&self, bytes: &[u8], level: Option<i32>) -> Result<Vec<u8>>;
+    /// Decompress one complete encoded buffer or return a structured error.
     fn decompress(&self, bytes: &[u8]) -> Result<Vec<u8>>;
 }
 
@@ -73,15 +76,18 @@ pub trait SignatureProvider {
     type Verification;
 
     /// Sign `data`, returning the serialized signature.
+    /// Sign the exact supplied bytes and return the provider's serialized signature.
     fn sign(&self, data: &[u8], key: &Self::SigningKey, options: &SignOptions) -> Result<String>;
+    /// Verify a serialized signature over the exact supplied bytes using independent verifier material.
     fn verify(
         &self,
         data: &[u8],
         serialized: &str,
         verifier: &Self::Verifier,
     ) -> Result<Self::Verification>;
-    /// Err if `serialized` is not a valid serialized signature.
+    /// Reject serialized data that is not a valid signature representation.
     fn validate(&self, serialized: &str) -> Result<()>;
+    /// Parse non-secret descriptive information from a serialized signature.
     fn info(&self, serialized: &str) -> Result<FileSignature>;
     /// Signature → JSON value (embedded in the MJKS trailer).
     fn to_json(&self, serialized: &str) -> Result<serde_json::Value>;

@@ -86,8 +86,14 @@ pub struct MjkbV4DecryptionResult {
 /// must atomically publish the complete object. abort must discard all
 /// staged bytes and must be safe after a failed commit.
 pub trait MjkbV4StagingSink {
+    /// Write authenticated plaintext into an unpublished staging destination.
+    ///
+    /// Implementations must not expose the staged bytes as a final output
+    /// before `commit` succeeds.
     fn write(&mut self, bytes: &[u8]) -> Result<()>;
+    /// Publish the staged plaintext after all records and the final manifest validate.
     fn commit(&mut self) -> Result<()>;
+    /// Discard staged plaintext after an authentication, parsing, or I/O failure.
     fn abort(&mut self, reason: &MajikFileError);
 }
 
