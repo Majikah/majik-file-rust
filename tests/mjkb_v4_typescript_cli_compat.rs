@@ -700,6 +700,38 @@ fn native_cli_migrates_v3_to_v4_with_atomic_output_and_json_provenance() {
     let cli = env!("CARGO_BIN_EXE_mjkb");
     let default_output = working_directory.join("legacy-source.v4.mjkb");
 
+    // Tampering with the source's authenticated final manifest must abort
+    // the staged V4 output instead of publishing a partial destination.
+    let mut tampered_source_bytes = fs::read(&source_path).expect("read V3 source fixture");
+    let final_byte = tampered_source_bytes
+        .last_mut()
+        .expect("V3 source contains an authenticated manifest");
+    *final_byte ^= 0x01;
+    let tampered_source_path = working_directory.join("tampered-source.mjkb");
+    fs::write(&tampered_source_path, &tampered_source_bytes)
+        .expect("write tampered V3 source");
+    let tampered_output = working_directory.join("tampered-output.v4.mjkb");
+    let tampered_run = Command::new(cli)
+        .args([
+            "--json",
+            "migrate",
+            tampered_source_path.to_str().unwrap(),
+            "--source-key",
+            owner_key_file.to_str().unwrap(),
+            "--output",
+            tampered_output.to_str().unwrap(),
+            "--overwrite",
+        ])
+        .env(TEST_PASSPHRASE_ENV, &passphrase)
+        .env_remove("MAJIK_KEY_PASSPHRASE")
+        .output()
+        .expect("run migration against a tampered source");
+    assert_ne!(tampered_run.status.code(), Some(0));
+    assert!(
+        !tampered_output.exists(),
+        "failed source authentication must not publish a V4 output"
+    );
+
     // A wrong source key must not publish even a partial destination.
     let wrong_key_output = working_directory.join("wrong-key-output.mjkb");
     let wrong_key = Command::new(cli)
@@ -839,6 +871,26 @@ fn native_cli_migrates_v3_to_v4_with_atomic_output_and_json_provenance() {
             majik_file::core::cbor::mjkb_v4_payload::MjkbV4DistributionMode::Shared
         );
     }
+
+    // V4 is already current and must not be accepted as a predecessor.
+    let rejected_v4_output = working_directory.join("rejected-v4-output.mjkb");
+    let rejected_v4 = Command::new(cli)
+        .args([
+            "--json",
+            "migrate",
+            default_output.to_str().unwrap(),
+            "--source-key",
+            owner_key_file.to_str().unwrap(),
+            "--output",
+            rejected_v4_output.to_str().unwrap(),
+            "--overwrite",
+        ])
+        .env(TEST_PASSPHRASE_ENV, &passphrase)
+        .env_remove("MAJIK_KEY_PASSPHRASE")
+        .output()
+        .expect("run migration against an already-current V4 source");
+    assert_ne!(rejected_v4.status.code(), Some(0));
+    assert!(!rejected_v4_output.exists());
 
     // Never permit the destination path to alias the source.
     let in_place = Command::new(cli)
