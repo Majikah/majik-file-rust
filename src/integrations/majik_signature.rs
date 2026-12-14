@@ -338,150 +338,148 @@ mod tests {
     #[test]
     fn v2_provider_signs_verifies_and_rejects_modified_bytes() {
         run_with_crypto_stack(|| {
-        let account = account();
-        let provider = MajikSignatureProvider::new();
-        let verifier = provider
-            .verifier_from_majik_key(&account)
-            .expect("build V2 verifier");
-        let bytes = b"the exact encrypted MJKB bytes";
-        let serialized = provider
-            .sign(bytes, &account, &SignOptions::default())
-            .expect("sign bytes");
+            let account = account();
+            let provider = MajikSignatureProvider::new();
+            let verifier = provider
+                .verifier_from_majik_key(&account)
+                .expect("build V2 verifier");
+            let bytes = b"the exact encrypted MJKB bytes";
+            let serialized = provider
+                .sign(bytes, &account, &SignOptions::default())
+                .expect("sign bytes");
 
-        provider.validate(&serialized).expect("validate record");
-        let info = provider.info(&serialized).expect("read signature info");
-        assert_eq!(info.signer_id, account.fingerprint());
-        assert!(!info.content_hash.is_empty());
+            provider.validate(&serialized).expect("validate record");
+            let info = provider.info(&serialized).expect("read signature info");
+            assert_eq!(info.signer_id, account.fingerprint());
+            assert!(!info.content_hash.is_empty());
 
-        let value = provider.to_json(&serialized).expect("to JSON");
-        let round_trip = provider.from_json(&value).expect("from JSON");
-        assert_eq!(
-            provider.to_json(&round_trip).expect("round-trip JSON"),
-            value
-        );
+            let value = provider.to_json(&serialized).expect("to JSON");
+            let round_trip = provider.from_json(&value).expect("from JSON");
+            assert_eq!(
+                provider.to_json(&round_trip).expect("round-trip JSON"),
+                value
+            );
 
-        let verified = provider
-            .verify(bytes, &serialized, &verifier)
-            .expect("verify original bytes");
-        assert!(matches!(
-            verified,
-            ::majik_signature::VerificationOutput::V2(result) if result.valid
-        ));
+            let verified = provider
+                .verify(bytes, &serialized, &verifier)
+                .expect("verify original bytes");
+            assert!(matches!(
+                verified,
+                ::majik_signature::VerificationOutput::V2(result) if result.valid
+            ));
 
-        let tampered = provider
-            .verify(b"modified encrypted MJKB bytes", &serialized, &verifier)
-            .expect("verification returns a negative result");
-        assert!(matches!(
-            tampered,
-            ::majik_signature::VerificationOutput::V2(result) if !result.valid
-        ));
-    
+            let tampered = provider
+                .verify(b"modified encrypted MJKB bytes", &serialized, &verifier)
+                .expect("verification returns a negative result");
+            assert!(matches!(
+                tampered,
+                ::majik_signature::VerificationOutput::V2(result) if !result.valid
+            ));
         });
     }
 
     #[test]
     fn v2_provider_supports_an_explicit_algorithm_and_hash_profile() {
         run_with_crypto_stack(|| {
-        let account = account();
-        let provider = MajikSignatureProvider::new()
-            .with_algorithms(vec!["classic:ed25519".to_owned()])
-            .with_hash_algorithm(::majik_signature::HashAlgorithmId::Sha512);
-        let verifier = provider
-            .verifier_from_majik_key(&account)
-            .expect("build profile-matched verifier");
-        let bytes = b"custom Majik Signature profile";
-        let serialized = provider
-            .sign(bytes, &account, &SignOptions::default())
-            .expect("sign with selected profile");
-        let verified = provider
-            .verify(bytes, &serialized, &verifier)
-            .expect("verify selected profile");
-        assert!(matches!(
-            verified,
-            ::majik_signature::VerificationOutput::V2(result) if result.valid
-        ));
-    
+            let account = account();
+            let provider = MajikSignatureProvider::new()
+                .with_algorithms(vec!["classic:ed25519".to_owned()])
+                .with_hash_algorithm(::majik_signature::HashAlgorithmId::Sha512);
+            let verifier = provider
+                .verifier_from_majik_key(&account)
+                .expect("build profile-matched verifier");
+            let bytes = b"custom Majik Signature profile";
+            let serialized = provider
+                .sign(bytes, &account, &SignOptions::default())
+                .expect("sign with selected profile");
+            let verified = provider
+                .verify(bytes, &serialized, &verifier)
+                .expect("verify selected profile");
+            assert!(matches!(
+                verified,
+                ::majik_signature::VerificationOutput::V2(result) if result.valid
+            ));
         });
     }
 
     #[test]
     fn v1_records_remain_verifiable_with_explicit_legacy_trust() {
         run_with_crypto_stack(|| {
-        let account = account();
-        let provider = MajikSignatureProvider::new();
-        let verifier =
-            MajikSignatureVerifier::v1_from_majik_key(&account).expect("build V1 verifier");
-        let bytes = b"legacy signed MJKB bytes";
-        let legacy = ::majik_signature::MajikSignature::sign_v1(bytes, &account, None)
-            .expect("create V1 record");
-        let value = serde_json::to_value(legacy.to_json()).expect("serialize V1 JSON");
-        let serialized = provider
-            .from_json(&value)
-            .expect("provider accepts V1 JSON");
+            let account = account();
+            let provider = MajikSignatureProvider::new();
+            let verifier =
+                MajikSignatureVerifier::v1_from_majik_key(&account).expect("build V1 verifier");
+            let bytes = b"legacy signed MJKB bytes";
+            let legacy = ::majik_signature::MajikSignature::sign_v1(bytes, &account, None)
+                .expect("create V1 record");
+            let value = serde_json::to_value(legacy.to_json()).expect("serialize V1 JSON");
+            let serialized = provider
+                .from_json(&value)
+                .expect("provider accepts V1 JSON");
 
-        let verified = provider
-            .verify(bytes, &serialized, &verifier)
-            .expect("verify V1 bytes");
-        assert!(matches!(
-            verified,
-            ::majik_signature::VerificationOutput::V1(result) if result.valid
-        ));
+            let verified = provider
+                .verify(bytes, &serialized, &verifier)
+                .expect("verify V1 bytes");
+            assert!(matches!(
+                verified,
+                ::majik_signature::VerificationOutput::V1(result) if result.valid
+            ));
 
-        let v2_verifier =
-            MajikSignatureVerifier::v2_from_majik_key(&account).expect("build V2 verifier");
-        assert!(provider.verify(bytes, &serialized, &v2_verifier).is_err());
-    
+            let v2_verifier =
+                MajikSignatureVerifier::v2_from_majik_key(&account).expect("build V2 verifier");
+            assert!(provider.verify(bytes, &serialized, &v2_verifier).is_err());
         });
     }
 
     #[test]
     fn mjks_trailer_signing_and_verification_cover_each_mjkb_version() {
         run_with_crypto_stack(|| {
-        let account = account();
-        let provider = MajikSignatureProvider::new();
-        let verifier = provider
-            .verifier_from_majik_key(&account)
-            .expect("build V2 verifier");
+            let account = account();
+            let provider = MajikSignatureProvider::new();
+            let verifier = provider
+                .verifier_from_majik_key(&account)
+                .expect("build V2 verifier");
 
-        for version in 1..=4 {
-            // Signature integration is over the exact opaque container bytes;
-            // cryptographic container authentication remains the decryptor's job.
-            let mut binary = b"MJKB".to_vec();
-            binary.push(version);
-            binary.extend_from_slice(b"test container bytes");
+            for version in 1..=4 {
+                // Signature integration is over the exact opaque container bytes;
+                // cryptographic container authentication remains the decryptor's job.
+                let mut binary = b"MJKB".to_vec();
+                binary.push(version);
+                binary.extend_from_slice(b"test container bytes");
 
-            let signed = sign_mjkb_binary(&binary, &provider, &account, &SignOptions::default())
-                .expect("sign bare MJKB bytes");
+                let signed =
+                    sign_mjkb_binary(&binary, &provider, &account, &SignOptions::default())
+                        .expect("sign bare MJKB bytes");
 
-            assert!(MajikFile::has_mjks_trailer(&signed));
-            assert_eq!(MajikFile::strip_mjks_trailer(&signed), binary);
+                assert!(MajikFile::has_mjks_trailer(&signed));
+                assert_eq!(MajikFile::strip_mjks_trailer(&signed), binary);
 
-            let verified = MajikFile::verify_signed_mjkb(&signed, &provider, &verifier)
-                .expect("verify MJKS trailer");
-            assert!(matches!(
-                verified,
-                ::majik_signature::VerificationOutput::V2(result) if result.valid
-            ));
-        }
-    
+                let verified = MajikFile::verify_signed_mjkb(&signed, &provider, &verifier)
+                    .expect("verify MJKS trailer");
+                assert!(matches!(
+                    verified,
+                    ::majik_signature::VerificationOutput::V2(result) if result.valid
+                ));
+            }
         });
     }
 
     #[test]
     fn rejects_nested_trailers_and_malformed_signature_records() {
         run_with_crypto_stack(|| {
-        let account = account();
-        let provider = MajikSignatureProvider::new();
-        let verifier = provider
-            .verifier_from_majik_key(&account)
-            .expect("build V2 verifier");
-        let binary = b"MJKB\x04payload".to_vec();
-        let signed =
-            sign_mjkb_binary(&binary, &provider, &account, &SignOptions::default()).expect("sign");
-        assert!(sign_mjkb_binary(&signed, &provider, &account, &SignOptions::default(),).is_err());
-        assert!(provider.validate("not-base64").is_err());
-        assert!(provider.verify(&binary, "not-base64", &verifier).is_err());
-    
+            let account = account();
+            let provider = MajikSignatureProvider::new();
+            let verifier = provider
+                .verifier_from_majik_key(&account)
+                .expect("build V2 verifier");
+            let binary = b"MJKB\x04payload".to_vec();
+            let signed = sign_mjkb_binary(&binary, &provider, &account, &SignOptions::default())
+                .expect("sign");
+            assert!(
+                sign_mjkb_binary(&signed, &provider, &account, &SignOptions::default(),).is_err()
+            );
+            assert!(provider.validate("not-base64").is_err());
+            assert!(provider.verify(&binary, "not-base64", &verifier).is_err());
         });
     }
 }
