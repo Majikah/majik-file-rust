@@ -369,6 +369,28 @@ mod tests {
     }
 
     #[test]
+    fn v2_provider_supports_an_explicit_algorithm_and_hash_profile() {
+        let account = account();
+        let provider = MajikSignatureProvider::new()
+            .with_algorithms(vec!["classic:ed25519".to_owned()])
+            .with_hash_algorithm(::majik_signature::HashAlgorithmId::Sha512);
+        let verifier = provider
+            .verifier_from_majik_key(&account)
+            .expect("build profile-matched verifier");
+        let bytes = b"custom Majik Signature profile";
+        let serialized = provider
+            .sign(bytes, &account, &SignOptions::default())
+            .expect("sign with selected profile");
+        let verified = provider
+            .verify(bytes, &serialized, &verifier)
+            .expect("verify selected profile");
+        assert!(matches!(
+            verified,
+            ::majik_signature::VerificationOutput::V2(result) if result.valid
+        ));
+    }
+
+    #[test]
     fn v1_records_remain_verifiable_with_explicit_legacy_trust() {
         let account = account();
         let provider = MajikSignatureProvider::new();
