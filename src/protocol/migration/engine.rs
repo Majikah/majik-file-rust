@@ -173,6 +173,20 @@ struct SourceMetadata {
     mime_type: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct MigrationLimits {
+    max_bytes: u64,
+    max_source_bytes: u64,
+    max_transformed_bytes: u64,
+    max_zstd_window_bytes: u64,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct SourceHashes {
+    source_artifact_sha256: [u8; 32],
+    source_container_sha256: [u8; 32],
+}
+
 struct DigestWriter<'a, W: Write> {
     inner: &'a mut W,
     hasher: Sha256,
@@ -326,7 +340,7 @@ impl<R: Read + Seek> Read for BoundedHashingReader<'_, R> {
 fn source_hashes<R: Read + Seek>(
     source: &mut R,
     envelope: &SourceEnvelope,
-) -> Result<([u8; 32], [u8; 32])> {
+) -> Result<SourceHashes> {
     source
         .seek(SeekFrom::Start(0))
         .map_err(|error| map_io_error("Unable to seek migration source for hashing", error))?;
@@ -364,10 +378,10 @@ fn source_hashes<R: Read + Seek>(
         .seek(SeekFrom::Start(0))
         .map_err(|error| map_io_error("Unable to rewind migration source", error))?;
 
-    Ok((
-        artifact_hasher.finalize().into(),
-        container_hasher.finalize().into(),
-    ))
+    Ok(SourceHashes {
+        source_artifact_sha256: artifact_hasher.finalize().into(),
+        source_container_sha256: container_hasher.finalize().into(),
+    })
 }
 
 fn prepare_source_envelope<R: Read + Seek>(
@@ -463,7 +477,7 @@ fn source_version<R: Read + Seek>(source: &mut R) -> Result<u8> {
     }
 }
 
-fn effective_limits(options: &MigrationOptions<'_>) -> Result<(u64, u64, u64, u64)> {
+fn effective_limits(options: &MigrationOptions<'_>) -> Result<MigrationLimits> {
     let max_bytes = options.max_bytes.unwrap_or(MAX_FILE_SIZE_BYTES as u64);
     if max_bytes == 0 {
         return Err(MajikFileError::invalid_input(
@@ -506,12 +520,12 @@ fn effective_limits(options: &MigrationOptions<'_>) -> Result<(u64, u64, u64, u6
         ));
     }
 
-    Ok((
+    Ok(MigrationLimits {
         max_bytes,
         max_source_bytes,
         max_transformed_bytes,
         max_zstd_window_bytes,
-    ))
+    })
 }
 
 fn read_v1_v2_body<R: Read + Seek>(
@@ -651,10 +665,10 @@ fn target_options(
     MjkbV4ContainerEncryptOptions {
         compression_applied,
         stream: MjkbV4StreamOptions {
-            max_bytes: Some(max_bytes),
+            max_bytes: Some(limits.max_bytes),
             max_transformed_bytes: Some(max_transformed_bytes),
             compression_level: options.compression_level,
-            max_zstd_window_bytes: Some(max_zstd_window_bytes),
+            max_zstd_window_bytes: Some(limits.max_zstd_window_bytes),
         },
     }
 }
@@ -696,15 +710,11 @@ fn migrate_v1_v2<R: Read + Seek, S: MigrationSink>(
     options: &MigrationOptions<'_>,
     version: u8,
     envelope: &SourceEnvelope,
-    source_artifact_sha256: [u8; 32],
-    source_container_sha256: [u8; 32],
-    max_bytes: u64,
-    max_source_bytes: u64,
-    max_transformed_bytes: u64,
-    max_zstd_window_bytes: u64,
+    hashes: SourceHashes,
+    limits: MigrationLimits,
 ) -> Result<MigrationResult> {
     let parsed = {
-        let body = read_v1_v2_body(source, envelope.container_len, max_source_bytes)?;
+        let body = read_v1_v2_body(source, envelope.container_len, limits.max_source_bytes)?;
         if body.len() < MJKB_HEADER_LEN + 2 {
             return Err(MajikFileError::format_error(
                 "Legacy MJKB source is too short to contain a payload and ciphertext",
@@ -752,8 +762,8 @@ fn migrate_v1_v2<R: Read + Seek, S: MigrationSink>(
         let decrypted = decrypt_legacy_whole_buffer_with_limits(
             &parsed.decoded,
             &options.source_identity,
-            max_bytes,
-            max_zstd_window_bytes,
+            limits.max_bytes,
+            limits.max_zstd_window_bytes,
         )?;
         (metadata, decrypted)
     };
@@ -775,9 +785,9 @@ fn migrate_v1_v2<R: Read + Seek, S: MigrationSink>(
         },
         target_options(
             options,
-            max_bytes,
-            max_transformed_bytes,
-            max_zstd_window_bytes,
+            limits.max_bytes,
+            limits.max_transformed_bytes,
+            limits.max_zstd_window_bytes,
             compression_applied,
         ),
     )?;
@@ -794,8 +804,8 @@ fn migrate_v1_v2<R: Read + Seek, S: MigrationSink>(
         target,
         provenance: provenance(
             version,
-            source_artifact_sha256,
-            source_container_sha256,
+            hashes.source_artifact_sha256,
+            hashes.source_container_sha256,
             source_plaintext_sha256,
             target_container_sha256,
             envelope.signature_raw_bytes.clone(),
@@ -808,16 +818,14 @@ fn migrate_v3<R: Read + Seek + Send, S: MigrationSink>(
     destination: &mut S,
     options: &MigrationOptions<'_>,
     envelope: &SourceEnvelope,
-    source_artifact_sha256: [u8; 32],
-    source_container_sha256: [u8; 32],
-    max_bytes: u64,
-    max_transformed_bytes: u64,
-    max_zstd_window_bytes: u64,
+    hashes: SourceHashes,
+    limits: MigrationLimits,
 ) -> Result<MigrationResult> {
     let source_metadata = inspect_v3_metadata(source, envelope.container_len)?;
     let expected_source_name = source_metadata.original_name.clone();
     let expected_source_mime_type = source_metadata.mime_type.clone();
-    let declared_original_size = inspect_v3_manifest(source, envelope.container_len, max_bytes)?;
+    let declared_original_size =
+        inspect_v3_manifest(source, envelope.container_len, limits.max_bytes)?;
     source
         .seek(SeekFrom::Start(0))
         .map_err(|error| map_io_error("Unable to rewind MJKB V3 source", error))?;
@@ -835,7 +843,7 @@ fn migrate_v3<R: Read + Seek + Send, S: MigrationSink>(
                 BoundedHashingReader::new(&mut *source, envelope.container_len);
             let source_identity = options.source_identity;
             let cancellation = options.cancellation;
-            let expected_source_hash = source_container_sha256;
+            let expected_source_hash = hashes.source_container_sha256;
             let decrypt_handle = scope.spawn(move || {
                 let result = {
                     let mut pipe_writer = ChannelWriter { sender };
@@ -960,17 +968,16 @@ pub fn migrate_to_v4<R: Read + Seek + Send, S: MigrationSink>(
             "sourceIdentity.mlKemSecretKey",
         )?;
 
-        let (max_bytes, max_source_bytes, max_transformed_bytes, max_zstd_window_bytes) =
-            effective_limits(options)?;
+        let limits = effective_limits(options)?;
         let envelope = prepare_source_envelope(
             source,
-            max_source_bytes,
+            limits.max_source_bytes,
             options.max_signature_bytes,
             (MJKB_HEADER_LEN + 2) as u64,
         )?;
 
         let version = source_version(source)?;
-        let (source_artifact_sha256, source_container_sha256) = source_hashes(source, &envelope)?;
+        let hashes = source_hashes(source, &envelope)?;
 
         match version {
             MJKB_VERSION_LEGACY | MJKB_VERSION => migrate_v1_v2(
@@ -979,23 +986,16 @@ pub fn migrate_to_v4<R: Read + Seek + Send, S: MigrationSink>(
                 options,
                 version,
                 &envelope,
-                source_artifact_sha256,
-                source_container_sha256,
-                max_bytes,
-                max_source_bytes,
-                max_transformed_bytes,
-                max_zstd_window_bytes,
+                hashes,
+                limits,
             ),
             MJKB_VERSION_STREAMING => migrate_v3(
                 source,
                 destination,
                 options,
                 &envelope,
-                source_artifact_sha256,
-                source_container_sha256,
-                max_bytes,
-                max_transformed_bytes,
-                max_zstd_window_bytes,
+                hashes,
+                limits,
             ),
             _ => Err(MajikFileError::unsupported_version(
                 version,
