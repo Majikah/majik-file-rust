@@ -7,6 +7,7 @@ use serde_json::Value;
 use super::errors::CliError;
 use super::types::CliResult;
 
+/// Serialize and print a successful command result as machine-readable JSON.
 pub fn print_json_result(result: &CliResult) {
     match serde_json::to_string_pretty(result) {
         Ok(value) => println!("{value}"),
@@ -17,6 +18,7 @@ pub fn print_json_result(result: &CliResult) {
     }
 }
 
+/// Print a successful command result in the human-readable terminal format.
 pub fn print_result(result: &CliResult) {
     println!(
         "{}  {}: {}",
@@ -42,6 +44,7 @@ fn display_value(value: &Value) -> String {
     }
 }
 
+/// Print a structured command failure in human-readable or JSON form.
 pub fn print_failure(error: &CliError, json: bool) {
     if json {
         let value = serde_json::json!({

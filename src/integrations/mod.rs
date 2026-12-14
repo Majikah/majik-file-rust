@@ -1,6 +1,7 @@
 //! Optional ecosystem adapters for first-party Majikah crates.
 
 pub mod majik_key;
+/// First-party bridge to Majik Signature signing and verification providers.
 pub mod majik_signature;
 
 pub use majik_key::{

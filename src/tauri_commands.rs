@@ -195,6 +195,7 @@ pub struct FilePathDecryptResult {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+/// Serializable distribution mode accepted by the Tauri V4 path-encryption request.
 pub enum StreamingDistributionMode {
     Shared,
     #[serde(alias = "per-recipient")]
@@ -1195,6 +1196,7 @@ fn decrypt_v4_from_reader<R: Read + Seek>(
 }
 
 #[tauri::command]
+/// Decrypt a path-based MJKB V1–V4 input using native Rust I/O and staged publication.
 pub async fn cmd_decrypt_file_streaming(
     req: StreamingDecryptRequest,
 ) -> Result<FilePathDecryptResult, String> {

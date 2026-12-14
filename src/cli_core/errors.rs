@@ -2,9 +2,11 @@
 
 use std::fmt;
 
+/// Result alias for CLI operations that report structured command errors.
 pub type CliOutcome<T> = Result<T, CliError>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Classifies CLI failures as usage, operation, or cancellation errors.
 pub enum CliErrorKind {
     Usage,
     Operation,
@@ -12,12 +14,14 @@ pub enum CliErrorKind {
 }
 
 #[derive(Debug)]
+/// Structured CLI error with stable category, message, and process exit code.
 pub struct CliError {
     pub kind: CliErrorKind,
     pub message: String,
 }
 
 impl CliError {
+/// Create an error caused by invalid command usage or incompatible options.
     pub fn usage(message: impl Into<String>) -> Self {
         Self {
             kind: CliErrorKind::Usage,
@@ -25,6 +29,7 @@ impl CliError {
         }
     }
 
+/// Create an error for an operation that could not complete successfully.
     pub fn operation(message: impl Into<String>) -> Self {
         Self {
             kind: CliErrorKind::Operation,
@@ -32,6 +37,7 @@ impl CliError {
         }
     }
 
+/// Create an error representing a user-cancelled operation.
     pub fn cancelled(message: impl Into<String>) -> Self {
         Self {
             kind: CliErrorKind::Cancelled,
@@ -39,6 +45,7 @@ impl CliError {
         }
     }
 
+/// Return the process exit code associated with this CLI error.
     pub fn exit_code(&self) -> u8 {
         match self.kind {
             CliErrorKind::Usage => 2,

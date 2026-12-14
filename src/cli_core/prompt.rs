@@ -6,11 +6,13 @@ use zeroize::Zeroizing;
 
 use super::errors::{CliError, CliOutcome};
 
+/// Preferred environment variable used to provide an automation passphrase.
 pub const ENV_PASSPHRASE: &str = "MAJIK_KEY_PASSPHRASE";
 /// Legacy alias retained for scripts that used the TypeScript CLI in CI.
 pub const ENV_LEGACY_PASSPHRASE: &str = "MAJIK_FILE_PASSPHRASE";
 const MAX_PASSPHRASE_BYTES: usize = 4096;
 
+/// Resolve a passphrase from stdin, environment variables, or a hidden terminal prompt.
 pub fn get_passphrase(read_stdin: bool, prompt: &str) -> CliOutcome<Zeroizing<String>> {
     if read_stdin {
         let mut bytes = Vec::new();

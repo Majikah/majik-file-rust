@@ -5,18 +5,21 @@ use std::path::PathBuf;
 use clap::{Args, Subcommand, ValueEnum};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+/// MJKB wire format accepted by the native CLI encryption command.
 pub enum OutputFormat {
     V3,
     V4,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+/// Recipient distribution mode used for V4 encryption.
 pub enum Distribution {
     Shared,
     PerRecipient,
 }
 
 #[derive(Debug, Args)]
+/// Input path, owner identity, recipients, compression, and format options for encryption.
 pub struct EncryptArgs {
     pub input: PathBuf,
     /// Owner's encrypted Majik Key account (.mjkkey or JSON).
@@ -52,6 +55,7 @@ pub struct EncryptArgs {
 }
 
 #[derive(Debug, Args)]
+/// Input path, recipient identity, output path, and resource policy for decryption.
 pub struct DecryptArgs {
     pub input: PathBuf,
     /// Recipient's Majik Key account (.mjkkey or JSON).
@@ -76,6 +80,7 @@ pub enum MigrationTargetFormat {
 }
 
 #[derive(Debug, Args)]
+/// Source identity, target identity, recipients, and output policy for V1–V3 to V4 migration.
 pub struct MigrateArgs {
     pub input: PathBuf,
     /// Majik Key account used to decrypt the source container.
@@ -106,11 +111,13 @@ pub struct MigrateArgs {
 }
 
 #[derive(Debug, Args)]
+/// Arguments for public container inspection.
 pub struct InspectArgs {
     pub input: PathBuf,
 }
 
 #[derive(Debug, Args)]
+/// Arguments for structural validation and optional cryptographic authentication.
 pub struct ValidateArgs {
     pub input: PathBuf,
     /// Fully decrypt and authenticate using this recipient account.
@@ -123,6 +130,7 @@ pub struct ValidateArgs {
 }
 
 #[derive(Debug, Subcommand)]
+/// Top-level native CLI subcommands.
 pub enum Commands {
     /// Encrypt one file into MJKB V4 (default) or explicit V3 compatibility format.
     Encrypt(EncryptArgs),
@@ -139,6 +147,7 @@ pub enum Commands {
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
+/// Stable machine-readable envelope for command results.
 pub struct CliResult {
     pub ok: bool,
     pub command: String,
@@ -148,6 +157,7 @@ pub struct CliResult {
 }
 
 impl CliResult {
+/// Build a successful command result with structured output data.
     pub fn success(command: &str, message: impl Into<String>, data: serde_json::Value) -> Self {
         Self {
             ok: true,
