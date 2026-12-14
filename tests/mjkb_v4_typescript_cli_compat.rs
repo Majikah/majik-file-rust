@@ -19,6 +19,7 @@ use majik_file::protocol::v4::{
     encrypt_mjkb_v4_per_recipient_container, encrypt_mjkb_v4_shared_container,
     MjkbV4ContainerEncryptOptions, MjkbV4DecryptIdentity, MjkbV4DecryptOptions, MjkbV4FileMetadata,
     MjkbV4PerRecipientContainerEncryptInput, MjkbV4SharedContainerEncryptInput, MjkbV4StagingSink,
+    parse_mjkb_v4_metadata,
 };
 use serde::Deserialize;
 
@@ -224,7 +225,12 @@ fn run_cross_language_case(
     .expect("Rust must create a complete V4 container");
     drop(rust_container);
     assert_eq!(rust_result.stream.original_bytes, plaintext.len() as u64);
-    assert_eq!(rust_result.metadata.payload.recipients.len(), 2);
+    let parsed_rust_metadata = parse_mjkb_v4_metadata(
+        &rust_result.metadata.header_bytes,
+        &rust_result.metadata.payload_bytes,
+    )
+    .expect("Rust writer metadata must round-trip through the public V4 parser");
+    assert_eq!(parsed_rust_metadata.payload.recipients.len(), 2);
 
     decrypt_rust_container_with_typescript_cli(
         cli,
