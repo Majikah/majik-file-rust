@@ -18,6 +18,18 @@ path = "src/lib.rs"
 [features]
 default = []
 tauri = ["dep:tauri"]
+# Keep command-line dependencies out of normal library and Tauri builds.
+cli = ["dep:clap", "dep:rpassword", "dep:tempfile", "dep:rustix"]
+
+[[bin]]
+name = "mjkb"
+path = "src/bin/mjkb.rs"
+required-features = ["cli"]
+
+[[test]]
+name = "cli"
+path = "tests/cli.rs"
+required-features = ["cli"]
 
 [dependencies]
 # AES-256-GCM (RustCrypto) — replaces @stablelib/aes + @stablelib/gcm
@@ -43,8 +55,16 @@ hex = "0.4"
 uuid = { version = "1.29.3", features = ["v4"] }
 jiff = "1.1.1"
 thiserror = "2.0.21"
-# Optional Tauri v2 command macros and command integration.
+
+# Optional native CLI stack.
+clap = { version = "4.6.10", features = ["derive"] , optional = true }
+rpassword = { version = "7.5.5", optional = true }
+tempfile = { version = "3", optional = true }
 tauri = { version = "2.13.0", default-features = false, optional = true }
+
+[target.'cfg(unix)'.dependencies]
+# Open CLI inputs without following a final-component symlink.
+rustix = { version = "1.1.5", features = ["fs"], optional = true }
 
 [profile.release]
 opt-level = 3
