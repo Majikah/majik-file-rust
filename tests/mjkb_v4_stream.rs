@@ -100,8 +100,6 @@ fn prepare_metadata(
     (prepared, metadata)
 }
 
-
-
 fn make_adversarial_container(
     plaintext: &[u8],
     compression_applied: bool,
@@ -345,6 +343,25 @@ fn rejects_truncation_at_header_metadata_record_and_manifest_boundaries() {
             MjkbV4DecryptOptions::default(),
         );
     }
+    prepared.destroy();
+}
+
+
+#[test]
+fn rejects_tampered_fixed_header_nonce_without_committing_plaintext() {
+    let plaintext = b"authenticated header metadata".repeat(128);
+    let (mut prepared, _metadata, mut container) = make_adversarial_container(&plaintext, false);
+    // The fixed header nonce is structurally valid but is transcript-bound to the stream.
+    container[5] ^= 0x01;
+
+    assert_eq!(
+        assert_rejected_without_commit(
+            &container,
+            prepared.content_key(),
+            MjkbV4DecryptOptions::default(),
+        ),
+        MajikFileErrorCode::DecryptionFailed
+    );
     prepared.destroy();
 }
 
