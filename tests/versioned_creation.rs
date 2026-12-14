@@ -61,7 +61,10 @@ fn explicit_v2_and_v3_creation_keep_the_legacy_record_surface() {
 
 #[test]
 fn create_defaults_to_v4() {
-    assert_eq!(MajikFileFormatVersion::default(), MajikFileFormatVersion::V4);
+    assert_eq!(
+        MajikFileFormatVersion::default(),
+        MajikFileFormatVersion::V4
+    );
     let owner = make_identity("default-v4");
     let plaintext = b"the standard create API writes V4";
     let result = MajikFile::create(options(plaintext, &owner)).unwrap();
