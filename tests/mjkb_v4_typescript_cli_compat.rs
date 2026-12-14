@@ -17,9 +17,9 @@ use majik_file::core::types::{MajikFileEncryptionIdentity, MajikFileIdentity, Ma
 use majik_file::protocol::v4::{
     decrypt_mjkb_v4_per_recipient_container, decrypt_mjkb_v4_shared_container,
     encrypt_mjkb_v4_per_recipient_container, encrypt_mjkb_v4_shared_container,
-    MjkbV4ContainerEncryptOptions, MjkbV4DecryptIdentity, MjkbV4DecryptOptions, MjkbV4FileMetadata,
-    MjkbV4PerRecipientContainerEncryptInput, MjkbV4SharedContainerEncryptInput, MjkbV4StagingSink,
-    parse_mjkb_v4_metadata,
+    parse_mjkb_v4_metadata, MjkbV4ContainerEncryptOptions, MjkbV4DecryptIdentity,
+    MjkbV4DecryptOptions, MjkbV4FileMetadata, MjkbV4PerRecipientContainerEncryptInput,
+    MjkbV4SharedContainerEncryptInput, MjkbV4StagingSink,
 };
 use serde::Deserialize;
 
@@ -130,19 +130,15 @@ fn run_cross_language_case(
     };
     let source_path = working_directory.join(format!("shared-source-{suffix}.bin"));
     let ts_container_path = working_directory.join(format!("typescript-shared-{suffix}.mjkb"));
-    let owner_rust_plaintext = working_directory.join(format!(
-        "rust-owner-verified-shared-{suffix}.bin"
-    ));
-    let participant_rust_plaintext = working_directory.join(format!(
-        "rust-participant-verified-shared-{suffix}.bin"
-    ));
+    let owner_rust_plaintext =
+        working_directory.join(format!("rust-owner-verified-shared-{suffix}.bin"));
+    let participant_rust_plaintext =
+        working_directory.join(format!("rust-participant-verified-shared-{suffix}.bin"));
     let rust_container_path = working_directory.join(format!("rust-shared-{suffix}.mjkb"));
-    let owner_ts_plaintext = working_directory.join(format!(
-        "typescript-owner-shared-{suffix}.bin"
-    ));
-    let participant_ts_plaintext = working_directory.join(format!(
-        "typescript-participant-shared-{suffix}.bin"
-    ));
+    let owner_ts_plaintext =
+        working_directory.join(format!("typescript-owner-shared-{suffix}.bin"));
+    let participant_ts_plaintext =
+        working_directory.join(format!("typescript-participant-shared-{suffix}.bin"));
 
     fs::write(&source_path, plaintext).expect("write plaintext interoperability fixture");
 
