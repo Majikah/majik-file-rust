@@ -458,18 +458,6 @@ fn source_version<R: Read + Seek>(source: &mut R) -> Result<u8> {
     }
 }
 
-fn source_hashes<R: Read + Seek>(
-    source: &mut R,
-    envelope: &SourceEnvelope,
-) -> Result<([u8; 32], [u8; 32])> {
-    let artifact_hash = hash_range(source, 0, envelope.artifact_len)?;
-    let container_hash = hash_range(source, 0, envelope.container_len)?;
-    source
-        .seek(SeekFrom::Start(0))
-        .map_err(|error| map_io_error("Unable to rewind migration source", error))?;
-    Ok((artifact_hash, container_hash))
-}
-
 fn effective_limits(options: &MigrationOptions<'_>) -> Result<(u64, u64, u64, u64)> {
     let max_bytes = options.max_bytes.unwrap_or(MAX_FILE_SIZE_BYTES as u64);
     if max_bytes == 0 {
