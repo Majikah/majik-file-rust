@@ -99,7 +99,7 @@ fn explicit_v4_shared_creation_returns_native_metadata_and_round_trips() {
     assert_eq!(metadata.payload.recipients.len(), 2);
     assert_eq!(metadata.payload.file.original_size, plaintext.len() as u64);
     assert_eq!(metadata.payload.file.mime_type.as_deref(), Some("text/plain"));
-    assert_eq!(metadata.payload.stream.compression_applied, true);
+    assert!(metadata.payload.stream.compression_applied);
 
     assert_eq!(
         MajikFile::decrypt(&encrypted.binary, &owner, None).unwrap(),
@@ -133,7 +133,7 @@ fn explicit_v4_per_recipient_emits_one_independent_container_per_participant() {
         let metadata = MajikFileV4::inspect(&encrypted.binary).unwrap();
         assert_eq!(metadata.payload.mode, MjkbV4DistributionMode::PerRecipient);
         assert_eq!(metadata.payload.recipients.len(), 1);
-        assert_eq!(metadata.payload.stream.compression_applied, false);
+        assert!(!metadata.payload.stream.compression_applied);
     }
 
     assert_eq!(

@@ -234,14 +234,20 @@ impl MajikFile {
                     file,
                 })
             }
-            MajikFileFormatVersion::V4 => Self::create_v4_versioned(options.file, options),
+            MajikFileFormatVersion::V4 => Self::create_v4_versioned(options),
         }
     }
 
     fn create_v4_versioned(
-        file_options: MajikFileCreateOptions,
         options: MajikFileVersionedCreateOptions,
     ) -> Result<MajikFileCreationResult> {
+        let MajikFileVersionedCreateOptions {
+            file: file_options,
+            v4_distribution,
+            v4_options,
+            ..
+        } = options;
+
         if file_options.compressor.is_some() {
             return Err(MajikFileError::invalid_input(
                 "MJKB V4 uses its standardized Zstandard stream and does not accept custom compression codecs.",
@@ -281,14 +287,14 @@ impl MajikFile {
         }
 
         let mut containers = Vec::new();
-        match options.v4_distribution {
+        match v4_distribution {
             MjkbV4DistributionMode::Shared => {
                 let encrypted = MajikFileV4::encrypt_shared(
                     &file_options.data,
                     &file_options.identity,
                     &recipients,
                     file_metadata,
-                    options.v4_options,
+                    v4_options,
                 )?;
                 containers.push(MajikFileV4CreatedContainer {
                     recipient_fingerprint: None,
@@ -312,7 +318,7 @@ impl MajikFile {
                         &file_options.data,
                         &identity,
                         file_metadata.clone(),
-                        options.v4_options,
+                        v4_options,
                     )?;
                     containers.push(MajikFileV4CreatedContainer {
                         recipient_fingerprint: Some(identity.fingerprint),
@@ -325,7 +331,7 @@ impl MajikFile {
         Ok(MajikFileCreationResult::V4(MajikFileV4CreatedFile {
             record_id,
             user_id,
-            distribution: options.v4_distribution,
+            distribution: v4_distribution,
             containers,
         }))
     }
