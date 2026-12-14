@@ -435,9 +435,13 @@ fn effective_limits(options: &MigrationOptions<'_>) -> Result<(u64, u64, u64, u6
         .and_then(|value| value.checked_add(max_signature_bytes))
         .ok_or_else(|| MajikFileError::invalid_input("maxSourceBytes default overflow"))?;
     let max_source_bytes = options.max_source_bytes.unwrap_or(default_source_limit);
-    let max_transformed_bytes = options.max_transformed_bytes.unwrap_or_else(|| {
-        max_bytes.saturating_add(DEFAULT_MAX_TRANSFORMED_OVERHEAD_BYTES)
-    });
+    let default_transformed_limit = max_bytes
+        .checked_add(max_bytes / 128)
+        .and_then(|value| value.checked_add(DEFAULT_MAX_TRANSFORMED_OVERHEAD_BYTES))
+        .ok_or_else(|| MajikFileError::invalid_input("maxTransformedBytes default overflow"))?;
+    let max_transformed_bytes = options
+        .max_transformed_bytes
+        .unwrap_or(default_transformed_limit);
     let max_zstd_window_bytes = options
         .max_zstd_window_bytes
         .unwrap_or(DEFAULT_MAX_ZSTD_WINDOW_BYTES);
