@@ -12,6 +12,10 @@ use std::process::{Command, Output};
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
+use majik_file::core::crypto::constants::{IV_LENGTH, MJKB_VERSION, MJKB_VERSION_LEGACY};
+use majik_file::core::crypto::crypto_provider::{
+    aes_gcm_encrypt, generate_random_bytes, ml_kem_encapsulate,
+};
 use majik_file::core::crypto::zeroize::Zeroizing;
 use majik_file::core::error::MajikFileError;
 use majik_file::core::types::{
@@ -554,6 +558,106 @@ fn typescript_cli_and_rust_decrypt_each_others_v4_per_recipient_containers() {
     };
     run_per_recipient_cross_language_case(&context, &plaintext, false);
     run_per_recipient_cross_language_case(&context, &plaintext, true);
+}
+
+fn create_legacy_single_container(
+    version: u8,
+    owner: &MajikFileIdentity,
+    plaintext: &[u8],
+) -> Vec<u8> {
+    let encapsulation =
+        ml_kem_encapsulate(&owner.ml_kem_public_key).expect("encapsulate legacy CEK");
+    let iv = generate_random_bytes(IV_LENGTH).expect("generate legacy AES-GCM IV");
+    let mut payload = serde_json::json!({
+        "mlKemCipherText": BASE64.encode(&encapsulation.cipher_text),
+        "n": "legacy-source.jpg",
+        "m": "image/jpeg"
+    });
+    if version == MJKB_VERSION {
+        payload["z"] = serde_json::Value::Bool(false);
+    }
+    let payload_bytes = serde_json::to_vec(&payload).expect("serialize legacy payload");
+    let ciphertext = aes_gcm_encrypt(&encapsulation.shared_secret, &iv, plaintext)
+        .expect("encrypt legacy payload");
+
+    let mut output = Vec::with_capacity(21 + payload_bytes.len() + ciphertext.len());
+    output.extend_from_slice(b"MJKB");
+    output.push(version);
+    output.extend_from_slice(&iv);
+    output.extend_from_slice(&(payload_bytes.len() as u32).to_be_bytes());
+    output.extend_from_slice(&payload_bytes);
+    output.extend_from_slice(&ciphertext);
+    output
+}
+
+#[test]
+#[ignore = "requires the temporary Majik Key accounts provisioned by the interop CI job"]
+fn native_cli_migrates_v1_and_v2_sources_to_v4() {
+    let owner_key_file = required_env("MAJIK_FILE_TS_KEY");
+    let owner_identity_file = required_env("MAJIK_FILE_INTEROP_IDENTITY");
+    let participant_key_file = required_env("MAJIK_FILE_INTEROP_RECIPIENT_KEY");
+    let participant_identity_file = required_env("MAJIK_FILE_INTEROP_RECIPIENT_IDENTITY");
+    let working_directory = required_env("MAJIK_FILE_INTEROP_WORKDIR").join("native-migrate-legacy");
+    let passphrase = std::env::var(TEST_PASSPHRASE_ENV)
+        .expect("MAJIK_FILE_PASSPHRASE must be set for native CLI migration");
+    fs::create_dir_all(&working_directory).expect("create legacy migration test directory");
+
+    let owner = load_identity(&owner_identity_file);
+    let participant = load_identity(&participant_identity_file);
+    let plaintext = b"native CLI predecessor migration round-trip".repeat(900);
+    let cli = env!("CARGO_BIN_EXE_mjkb");
+
+    for version in [MJKB_VERSION_LEGACY, MJKB_VERSION] {
+        let source_path = working_directory.join(format!("legacy-v{version}.mjkb"));
+        let output_path = working_directory.join(format!("legacy-v{version}.v4.mjkb"));
+        fs::write(
+            &source_path,
+            create_legacy_single_container(version, &owner, &plaintext),
+        )
+        .expect("write legacy source fixture");
+
+        let migrated = Command::new(cli)
+            .args([
+                "--json",
+                "migrate",
+                source_path.to_str().unwrap(),
+                "--source-key",
+                owner_key_file.to_str().unwrap(),
+                "--recipient",
+                participant_key_file.to_str().unwrap(),
+            ])
+            .env(TEST_PASSPHRASE_ENV, &passphrase)
+            .env_remove("MAJIK_KEY_PASSPHRASE")
+            .output()
+            .expect("run native migration for legacy source");
+
+        assert!(
+            migrated.status.success(),
+            "V{version} migration failed\nstdout:\n{}\nstderr:\n{}",
+            String::from_utf8_lossy(&migrated.stdout),
+            String::from_utf8_lossy(&migrated.stderr),
+        );
+        let result: serde_json::Value =
+            serde_json::from_slice(&migrated.stdout).expect("parse legacy migration JSON");
+        assert_eq!(result["ok"], true);
+        assert_eq!(result["data"]["sourceVersion"], version);
+        assert_eq!(result["data"]["targetVersion"], 4);
+        assert_eq!(
+            result["data"]["sourceMetadataIntegrity"],
+            "not-authenticated-by-source-aead"
+        );
+        assert!(output_path.is_file());
+
+        let v4_bytes = read_all(&output_path);
+        for identity in [&owner, &participant] {
+            let decrypted = MajikFileV4::decrypt(
+                &v4_bytes,
+                MajikFileDecryptIdentity::from(identity),
+            )
+            .expect("V4 owner and recipient must decrypt migrated legacy bytes");
+            assert_eq!(decrypted.bytes, plaintext);
+        }
+    }
 }
 
 #[test]
