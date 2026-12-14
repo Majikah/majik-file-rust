@@ -9,7 +9,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, error::ErrorKind};
 
-use crate::cli_core::errors::{CliError, CliOutcome};
+use crate::cli_core::errors::CliOutcome;
 use crate::cli_core::operations;
 use crate::cli_core::output::{print_failure, print_json_result, print_result};
 use crate::cli_core::types::Commands;

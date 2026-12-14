@@ -26,10 +26,10 @@ pub struct EncryptArgs {
     #[arg(long = "recipient", action = clap::ArgAction::Append)]
     pub recipients: Vec<PathBuf>,
     /// Wire format. V3 is the stable default; V4 is explicitly opt-in.
-    #[arg(long = "format", value_enum, default_value_t = OutputFormat::V3)]
+    #[arg(long = "format", value_enum, default_value = "v3")]
     pub format: OutputFormat,
     /// V4 distribution model. V3 always produces one shared container.
-    #[arg(long, value_enum, default_value_t = Distribution::Shared)]
+    #[arg(long, value_enum, default_value = "shared")]
     pub distribution: Distribution,
     /// Compress even when MIME policy would skip compression.
     #[arg(long, conflicts_with = "no_compress")]
@@ -98,17 +98,6 @@ pub enum Commands {
     Validate(ValidateArgs),
     /// List the wire formats and native operations available in this build.
     Algorithms,
-}
-
-#[derive(Debug, Clone)]
-pub struct InspectSummary {
-    pub version: u8,
-    pub distribution: Option<String>,
-    pub name: Option<String>,
-    pub mime_type: Option<String>,
-    pub original_size: Option<u64>,
-    pub encrypted_size: u64,
-    pub signature_attached: bool,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
