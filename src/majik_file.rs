@@ -690,8 +690,7 @@ impl MajikFile {
         }
 
         let default = DecryptCompressionOptions::default();
-        let (bytes, payload) =
-            Self::decrypt_core(raw, &identity, options.unwrap_or(&default))?;
+        let (bytes, payload) = Self::decrypt_core(raw, &identity, options.unwrap_or(&default))?;
         Ok(DecryptedWithMetadata {
             bytes,
             original_name: payload.n().map(str::to_string),

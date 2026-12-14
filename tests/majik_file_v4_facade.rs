@@ -53,12 +53,11 @@ fn shared_v4_facade_encrypts_inspects_and_dispatches_legacy_decrypt_api() {
 
     let inspected = MajikFileV4::inspect(&encrypted.binary).unwrap();
     assert_eq!(inspected.payload.recipients.len(), 2);
-    assert_eq!(
-        inspected.payload.file.original_size,
-        plaintext.len() as u64
-    );
+    assert_eq!(inspected.payload.file.original_size, plaintext.len() as u64);
     assert!(MajikFile::is_valid_mjkb(&encrypted.binary));
-    assert!(MajikFile::detect_is_group_from_binary(Some(&encrypted.binary)));
+    assert!(MajikFile::detect_is_group_from_binary(Some(
+        &encrypted.binary
+    )));
 
     let decrypted = MajikFile::decrypt(&encrypted.binary, &recipient, None).unwrap();
     assert_eq!(decrypted, plaintext);
@@ -92,7 +91,9 @@ fn per_recipient_v4_facade_uses_single_recipient_dispatch() {
 
     let inspected = MajikFileV4::inspect(&encrypted.binary).unwrap();
     assert_eq!(inspected.payload.recipients.len(), 1);
-    assert!(!MajikFile::detect_is_group_from_binary(Some(&encrypted.binary)));
+    assert!(!MajikFile::detect_is_group_from_binary(Some(
+        &encrypted.binary
+    )));
 
     let decrypted = MajikFile::decrypt(&encrypted.binary, &recipient, None).unwrap();
     assert_eq!(decrypted, plaintext);

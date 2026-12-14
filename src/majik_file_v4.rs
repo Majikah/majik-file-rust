@@ -9,7 +9,9 @@ use std::io::Cursor;
 use crate::core::crypto::constants::MAX_FILE_SIZE_BYTES;
 use crate::core::crypto::zeroize::{Zeroize, Zeroizing};
 use crate::core::error::{MajikFileError, Result};
-use crate::core::types::{MajikFileDecryptIdentity, MajikFileEncryptionIdentity, MajikFileRecipient};
+use crate::core::types::{
+    MajikFileDecryptIdentity, MajikFileEncryptionIdentity, MajikFileRecipient,
+};
 use crate::protocol::v4::{
     decrypt_mjkb_v4_per_recipient_container, decrypt_mjkb_v4_shared_container,
     encrypt_mjkb_v4_per_recipient_container, encrypt_mjkb_v4_shared_container,
