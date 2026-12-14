@@ -100,6 +100,56 @@ fn prepare_metadata(
     (prepared, metadata)
 }
 
+
+
+fn make_adversarial_container(
+    plaintext: &[u8],
+    compression_applied: bool,
+) -> (
+    majik_file::protocol::v4::MjkbV4PreparedSharedKeys,
+    majik_file::protocol::v4::MjkbV4EncodedMetadata,
+    Vec<u8>,
+) {
+    let owner = make_identity("stream-adversarial");
+    let (prepared, metadata) =
+        prepare_metadata(&owner.public_identity, plaintext.len() as u64, compression_applied);
+    let mut source = plaintext;
+    let mut container = Vec::new();
+    encrypt_mjkb_v4_container_stream(
+        &mut source,
+        &mut container,
+        &metadata,
+        prepared.content_key(),
+        MjkbV4StreamOptions::default(),
+    )
+    .unwrap();
+    (prepared, metadata, container)
+}
+
+fn assert_rejected_without_commit(
+    container: &[u8],
+    content_key: &[u8],
+    options: MjkbV4DecryptOptions,
+) -> MajikFileErrorCode {
+    let mut source = container;
+    let mut staging = MemoryStagingSink::default();
+    let error = decrypt_mjkb_v4_container_stream(
+        &mut source,
+        &mut staging,
+        content_key,
+        options,
+    )
+    .unwrap_err();
+
+    assert!(!staging.committed, "invalid streams must never commit plaintext");
+    assert!(staging.aborted, "invalid streams must abort the staging sink");
+    assert!(
+        staging.bytes.is_empty(),
+        "aborted staging data must be discarded"
+    );
+    error.code
+}
+
 fn round_trip(plaintext: &[u8], compression_applied: bool) -> (Vec<u8>, u64) {
     let owner = make_identity("stream-roundtrip");
     let (mut prepared, metadata) = prepare_metadata(
@@ -259,8 +309,154 @@ fn rejects_source_length_that_differs_from_metadata() {
     prepared.destroy();
 }
 
+
 #[test]
-fn manifest_codec_rejects_noncanonical_or_oversized_payloads() {
+fn rejects_truncation_at_header_metadata_record_and_manifest_boundaries() {
+    let plaintext = vec![0x6d; 96 * 1024];
+    let (mut prepared, metadata, container) = make_adversarial_container(&plaintext, false);
+
+    let data_record_offset = metadata.bytes.len();
+    let manifest_offset = data_record_offset
+        + majik_file::protocol::v4::MJKB_V4_RECORD_HEADER_BYTES
+        + plaintext.len()
+        + majik_file::protocol::v4::MJKB_V4_GCM_TAG_BYTES;
+    let cuts = [
+        1,
+        5,
+        majik_file::protocol::v4::MJKB_V4_HEADER_BYTES - 1,
+        metadata.bytes.len() - 1,
+        metadata.bytes.len(),
+        data_record_offset + 1,
+        data_record_offset + majik_file::protocol::v4::MJKB_V4_RECORD_HEADER_BYTES - 1,
+        data_record_offset
+            + majik_file::protocol::v4::MJKB_V4_RECORD_HEADER_BYTES
+            + 1,
+        manifest_offset,
+        manifest_offset + 1,
+        manifest_offset + majik_file::protocol::v4::MJKB_V4_RECORD_HEADER_BYTES - 1,
+        container.len() - 1,
+    ];
+
+    for cut in cuts {
+        assert!(cut < container.len());
+        assert_rejected_without_commit(
+            &container[..cut],
+            prepared.content_key(),
+            MjkbV4DecryptOptions::default(),
+        );
+    }
+    prepared.destroy();
+}
+
+#[test]
+fn rejects_invalid_record_type_and_oversized_ciphertext_length_before_allocation() {
+    let plaintext = vec![0x29; 4 * 1024];
+    let (mut prepared, metadata, container) = make_adversarial_container(&plaintext, false);
+    let record_offset = metadata.bytes.len();
+
+    let mut invalid_type = container.clone();
+    invalid_type[record_offset] = 0xff;
+    assert_eq!(
+        assert_rejected_without_commit(
+            &invalid_type,
+            prepared.content_key(),
+            MjkbV4DecryptOptions::default(),
+        ),
+        MajikFileErrorCode::FormatError
+    );
+
+    let mut oversized_length = container.clone();
+    oversized_length[record_offset + 9..record_offset + 13]
+        .copy_from_slice(&u32::MAX.to_be_bytes());
+    assert_eq!(
+        assert_rejected_without_commit(
+            &oversized_length,
+            prepared.content_key(),
+            MjkbV4DecryptOptions::default(),
+        ),
+        MajikFileErrorCode::FormatError
+    );
+    prepared.destroy();
+}
+
+#[test]
+fn rejects_nonconsecutive_record_counters_after_aborting_prior_plaintext() {
+    let plaintext = vec![0x53; MJKB_V4_CHUNK_SIZE_BYTES as usize + 37];
+    let (mut prepared, metadata, container) = make_adversarial_container(&plaintext, false);
+    let second_record_offset = metadata.bytes.len()
+        + majik_file::protocol::v4::MJKB_V4_RECORD_HEADER_BYTES
+        + MJKB_V4_CHUNK_SIZE_BYTES as usize
+        + majik_file::protocol::v4::MJKB_V4_GCM_TAG_BYTES;
+
+    let mut invalid_counter = container.clone();
+    invalid_counter[second_record_offset + 1..second_record_offset + 9]
+        .copy_from_slice(&9_u64.to_be_bytes());
+
+    assert_eq!(
+        assert_rejected_without_commit(
+            &invalid_counter,
+            prepared.content_key(),
+            MjkbV4DecryptOptions::default(),
+        ),
+        MajikFileErrorCode::FormatError
+    );
+    prepared.destroy();
+}
+
+#[test]
+fn rejects_tampered_final_manifest_after_data_was_staged() {
+    let plaintext = b"plaintext must remain unpublished until the final manifest authenticates"
+        .repeat(64);
+    let (mut prepared, _metadata, mut container) =
+        make_adversarial_container(&plaintext, false);
+    let last = container.len() - 1;
+    container[last] ^= 0x80;
+
+    assert_eq!(
+        assert_rejected_without_commit(
+            &container,
+            prepared.content_key(),
+            MjkbV4DecryptOptions::default(),
+        ),
+        MajikFileErrorCode::DecryptionFailed
+    );
+    prepared.destroy();
+}
+
+#[test]
+fn enforces_plaintext_size_limit_without_committing_staged_data() {
+    let plaintext = vec![0x7a; 32 * 1024];
+    let (mut prepared, _metadata, container) = make_adversarial_container(&plaintext, false);
+
+    assert_rejected_without_commit(
+        &container,
+        prepared.content_key(),
+        MjkbV4DecryptOptions {
+            max_bytes: Some((plaintext.len() - 1) as u64),
+            ..Default::default()
+        },
+    );
+    prepared.destroy();
+}
+
+#[test]
+fn enforces_compression_expansion_ratio_transactionally() {
+    let plaintext = b"highly compressible authenticated V4 content ".repeat(12_000);
+    let (mut prepared, _metadata, container) = make_adversarial_container(&plaintext, true);
+
+    assert_rejected_without_commit(
+        &container,
+        prepared.content_key(),
+        MjkbV4DecryptOptions {
+            max_expansion_ratio: Some(1),
+            ..Default::default()
+        },
+    );
+    prepared.destroy();
+}
+
+#[test]
+fn manifest_codec_round_trips_and_rejects_malformed_or_oversized_payloads() {
     let manifest = MjkbV4Manifest {
         chunk_count: 2,
         original_size: 100,
@@ -269,4 +465,8 @@ fn manifest_codec_rejects_noncanonical_or_oversized_payloads() {
     };
     let encoded = manifest.encode().unwrap();
     assert_eq!(MjkbV4Manifest::decode(&encoded).unwrap(), manifest);
+    assert!(MjkbV4Manifest::decode(&[]).is_err());
+    assert!(MjkbV4Manifest::decode(&[0x00]).is_err());
+    assert!(MjkbV4Manifest::decode(&[0xa0]).is_err());
+    assert!(MjkbV4Manifest::decode(&vec![0_u8; 4_097]).is_err());
 }
