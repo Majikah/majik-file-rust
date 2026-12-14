@@ -17,6 +17,7 @@ use crate::core::crypto::constants::{
     MAX_FILE_SIZE_BYTES, MJKB_VERSION, MJKB_VERSION_LEGACY, MJKB_VERSION_STREAMING,
     MJKB_VERSION_V4, MJKS_MAGIC, MJKS_OVERHEAD,
 };
+use crate::core::crypto::zeroize::Zeroizing;
 use crate::core::error::{MajikFileError, Result};
 use crate::core::mjkb_codec::{MJKB_HEADER_LEN, MJKB_MAGIC};
 use crate::core::streaming::{
@@ -25,7 +26,6 @@ use crate::core::streaming::{
 use crate::core::types::{
     MajikFileDecryptIdentity, MajikFileEncryptionIdentity, MajikFileRecipient,
 };
-use crate::core::crypto::zeroize::Zeroizing;
 use crate::core::utils::should_compress_mime;
 use crate::protocol::legacy::decrypt::decrypt_legacy_whole_buffer_with_limits;
 use crate::protocol::protocol_dispatcher::parse_mjkb_with_protocol;
