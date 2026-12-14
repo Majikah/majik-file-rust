@@ -297,9 +297,14 @@ pub fn cmd_encrypt_file(req: EncryptRequest) -> Result<EncryptResult, String> {
                 .into_v4()
                 .ok_or_else(|| "Default V4 creation returned a non-V4 result".to_string())?;
             if created.containers.len() != 1 {
-                return Err("The byte-buffer Tauri command expects one shared V4 container".to_string());
+                return Err(
+                    "The byte-buffer Tauri command expects one shared V4 container".to_string(),
+                );
             }
-            let container = created.containers.into_iter().next()
+            let container = created
+                .containers
+                .into_iter()
+                .next()
                 .ok_or_else(|| "V4 creation returned no encrypted container".to_string())?;
             let metadata = serde_json::json!({
                 "formatVersion": MJKB_V4_FORMAT_VERSION,
@@ -323,10 +328,17 @@ pub fn cmd_encrypt_file(req: EncryptRequest) -> Result<EncryptResult, String> {
                 .map_err(|error| error.to_string())?;
             (bytes, metadata)
         }
-        other => return Err(format!("Unsupported requested MJKB format version: {other}")),
+        other => {
+            return Err(format!(
+                "Unsupported requested MJKB format version: {other}"
+            ))
+        }
     };
 
-    Ok(EncryptResult { mjkb_bytes, metadata })
+    Ok(EncryptResult {
+        mjkb_bytes,
+        metadata,
+    })
 }
 
 /// Decrypt a .mjkb binary and return the plaintext bytes.
@@ -1402,7 +1414,8 @@ mod tests {
             compression_level: None,
             bypass_size_limit: false,
             format_version: None,
-        }).expect("byte-buffer command defaults to V4");
+        })
+        .expect("byte-buffer command defaults to V4");
 
         assert_eq!(result.mjkb_bytes.get(4), Some(&MJKB_V4_FORMAT_VERSION));
         assert_eq!(result.metadata["formatVersion"].as_u64(), Some(4));
@@ -1473,8 +1486,14 @@ mod tests {
         let request: StreamingEncryptRequest =
             serde_json::from_value(value).expect("legacy request remains deserializable");
         assert_eq!(request.format_version, None);
-        assert_eq!(requested_encrypt_format(request.format_version), MJKB_V4_FORMAT_VERSION);
-        assert_eq!(requested_encrypt_format(Some(3)), crate::core::crypto::constants::MJKB_VERSION_STREAMING);
+        assert_eq!(
+            requested_encrypt_format(request.format_version),
+            MJKB_V4_FORMAT_VERSION
+        );
+        assert_eq!(
+            requested_encrypt_format(Some(3)),
+            crate::core::crypto::constants::MJKB_VERSION_STREAMING
+        );
         assert_eq!(request.distribution_mode, None);
         assert_eq!(request.operation_id, None);
     }
@@ -1504,7 +1523,8 @@ mod tests {
             operation_id: None,
             distribution_mode: None,
         };
-        let encrypted = encrypt_v3_path(request).expect("explicit V3 compatibility encryption succeeds");
+        let encrypted =
+            encrypt_v3_path(request).expect("explicit V3 compatibility encryption succeeds");
         assert_eq!(encrypted["isGroup"], false);
         assert_eq!(
             fs::read(&output_path).unwrap()[4],

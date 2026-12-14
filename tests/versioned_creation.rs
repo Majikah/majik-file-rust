@@ -65,7 +65,9 @@ fn create_defaults_to_v4() {
     let plaintext = b"the standard create API writes V4";
     let result = MajikFile::create(options(plaintext, &owner)).unwrap();
     assert_eq!(result.wire_version(), 0x04);
-    let created = result.as_v4().expect("default creation must return native V4 output");
+    let created = result
+        .as_v4()
+        .expect("default creation must return native V4 output");
     assert_eq!(created.containers.len(), 1);
     let binary = &created.containers[0].encrypted.binary;
     assert_eq!(binary[4], 0x04);

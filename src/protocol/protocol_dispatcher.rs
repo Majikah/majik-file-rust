@@ -39,7 +39,7 @@ pub enum MjkbContainerVersion {
 }
 
 impl MjkbContainerVersion {
-/// Return the numeric wire-version byte.
+    /// Return the numeric wire-version byte.
     pub const fn as_u8(self) -> u8 {
         self as u8
     }

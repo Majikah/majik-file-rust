@@ -133,7 +133,7 @@ pub struct MigrationOptions<'a> {
 }
 
 impl<'a> MigrationOptions<'a> {
-/// Construct migration options with the supplied source identity and destination recipient policy.
+    /// Construct migration options with the supplied source identity and destination recipient policy.
     pub fn new(
         source_identity: MajikFileDecryptIdentity<'a>,
         target_identity: &'a MajikFileEncryptionIdentity,

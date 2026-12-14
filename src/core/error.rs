@@ -27,7 +27,7 @@ pub enum MajikFileErrorCode {
 }
 
 impl MajikFileErrorCode {
-/// Return the stable uppercase identifier for this error category.
+    /// Return the stable uppercase identifier for this error category.
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::InvalidInput => "INVALID_INPUT",
@@ -65,7 +65,7 @@ pub struct MajikFileError {
 }
 
 impl MajikFileError {
-/// Construct an error with an explicit code, message, and optional source cause.
+    /// Construct an error with an explicit code, message, and optional source cause.
     pub fn new(
         code: MajikFileErrorCode,
         message: impl Into<String>,
@@ -78,12 +78,12 @@ impl MajikFileError {
         }
     }
 
-/// Create an invalid-input error for rejected caller-supplied data or options.
+    /// Create an invalid-input error for rejected caller-supplied data or options.
     pub fn invalid_input(message: impl Into<String>) -> Self {
         Self::new(MajikFileErrorCode::InvalidInput, message, None)
     }
 
-/// Create a validation error from one or more field-level messages.
+    /// Create a validation error from one or more field-level messages.
     pub fn validation_failed(errors: &[String]) -> Self {
         Self::new(
             MajikFileErrorCode::ValidationError,
@@ -95,7 +95,7 @@ impl MajikFileError {
         )
     }
 
-/// Create an encryption error while retaining an optional underlying cause.
+    /// Create an encryption error while retaining an optional underlying cause.
     pub fn encryption_failed(cause: Option<ErrorCause>) -> Self {
         Self::new(
             MajikFileErrorCode::EncryptionFailed,
@@ -104,12 +104,12 @@ impl MajikFileError {
         )
     }
 
-/// Create a decryption error with a caller-selected explanation and optional cause.
+    /// Create a decryption error with a caller-selected explanation and optional cause.
     pub fn decryption_failed(message: impl Into<String>, cause: Option<ErrorCause>) -> Self {
         Self::new(MajikFileErrorCode::DecryptionFailed, message, cause)
     }
 
-/// Create a compression error while retaining an optional underlying cause.
+    /// Create a compression error while retaining an optional underlying cause.
     pub fn compression_failed(cause: Option<ErrorCause>) -> Self {
         Self::new(
             MajikFileErrorCode::CompressionFailed,
@@ -118,7 +118,7 @@ impl MajikFileError {
         )
     }
 
-/// Create a decompression error while retaining an optional underlying cause.
+    /// Create a decompression error while retaining an optional underlying cause.
     pub fn decompression_failed(cause: Option<ErrorCause>) -> Self {
         Self::new(
             MajikFileErrorCode::DecompressionFailed,
@@ -127,12 +127,12 @@ impl MajikFileError {
         )
     }
 
-/// Create an error for malformed or internally inconsistent container data.
+    /// Create an error for malformed or internally inconsistent container data.
     pub fn format_error(message: impl Into<String>) -> Self {
         Self::new(MajikFileErrorCode::FormatError, message, None)
     }
 
-/// Create a size-limit error containing the actual and configured byte counts.
+    /// Create a size-limit error containing the actual and configured byte counts.
     pub fn size_exceeded(actual: usize, limit: usize) -> Self {
         Self::new(
             MajikFileErrorCode::SizeExceeded,
@@ -144,7 +144,7 @@ impl MajikFileError {
         )
     }
 
-/// Create an error for a record that has no encrypted binary attached.
+    /// Create an error for a record that has no encrypted binary attached.
     pub fn missing_binary() -> Self {
         Self::new(
             MajikFileErrorCode::MissingBinary,
@@ -153,7 +153,7 @@ impl MajikFileError {
         )
     }
 
-/// Create an error for an unsupported MJKB wire version.
+    /// Create an error for an unsupported MJKB wire version.
     pub fn unsupported_version(version: u8, supported: u8) -> Self {
         Self::new(
             MajikFileErrorCode::UnsupportedVersion,
@@ -162,7 +162,7 @@ impl MajikFileError {
         )
     }
 
-/// Create an error for a JSON record schema newer than the SDK supports.
+    /// Create an error for a JSON record schema newer than the SDK supports.
     pub fn unsupported_schema_version(version: u32, supported_max: u32) -> Self {
         Self::new(
             MajikFileErrorCode::UnsupportedSchemaVersion,
@@ -173,7 +173,7 @@ impl MajikFileError {
         )
     }
 
-/// Create an error when no registered codec can decode the declared compression algorithm.
+    /// Create an error when no registered codec can decode the declared compression algorithm.
     pub fn unsupported_compression_alg(alg: &str) -> Self {
         Self::new(
             MajikFileErrorCode::UnsupportedCompressionAlg,
@@ -184,7 +184,7 @@ impl MajikFileError {
         )
     }
 
-/// Create an error when a legacy compatibility migration cannot complete.
+    /// Create an error when a legacy compatibility migration cannot complete.
     pub fn legacy_migration_failed(cause: Option<ErrorCause>) -> Self {
         Self::new(
             MajikFileErrorCode::LegacyMigrationFailed,
@@ -193,7 +193,7 @@ impl MajikFileError {
         )
     }
 
-/// Create an error when the requested storage identity does not match the record.
+    /// Create an error when the requested storage identity does not match the record.
     pub fn storage_key_mismatch(message: impl Into<String>) -> Self {
         Self::new(MajikFileErrorCode::StorageKeyMismatch, message, None)
     }

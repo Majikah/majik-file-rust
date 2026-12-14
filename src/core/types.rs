@@ -185,7 +185,7 @@ pub struct MajikFileDecryptIdentity<'a> {
 }
 
 impl<'a> MajikFileDecryptIdentity<'a> {
-/// Borrow a recipient fingerprint and ML-KEM secret key without copying secret material.
+    /// Borrow a recipient fingerprint and ML-KEM secret key without copying secret material.
     pub fn new(fingerprint: &'a str, ml_kem_secret_key: &'a [u8]) -> Self {
         Self {
             fingerprint,
@@ -193,7 +193,7 @@ impl<'a> MajikFileDecryptIdentity<'a> {
             public_key: None,
         }
     }
-/// Add the public address used by participant-access checks.
+    /// Add the public address used by participant-access checks.
     pub fn with_public_key(mut self, public_key: &'a str) -> Self {
         self.public_key = Some(public_key);
         self
@@ -542,7 +542,7 @@ pub struct MajikFileCreateOptions {
 }
 
 impl MajikFileCreateOptions {
-/// Build creation options with an owner identity and default optional settings.
+    /// Build creation options with an owner identity and default optional settings.
     pub fn new(
         data: Vec<u8>,
         user_id: impl Into<String>,

@@ -20,7 +20,7 @@ pub struct MjkbV4Manifest {
 }
 
 impl MjkbV4Manifest {
-/// Encode a validated V4 manifest into its canonical binary representation.
+    /// Encode a validated V4 manifest into its canonical binary representation.
     pub fn encode(&self) -> Result<Vec<u8>> {
         let value = CborValue::Map(vec![
             (0, CborValue::UInt(MJKB_V4_MANIFEST_SCHEMA)),
@@ -45,7 +45,7 @@ impl MjkbV4Manifest {
         Ok(bytes)
     }
 
-/// Decode and validate a V4 final manifest.
+    /// Decode and validate a V4 final manifest.
     pub fn decode(bytes: &[u8]) -> Result<Self> {
         if bytes.len() > MJKB_V4_MAX_MANIFEST_PLAINTEXT_BYTES {
             return Err(MajikFileError::format_error(

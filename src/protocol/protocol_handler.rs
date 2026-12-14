@@ -15,7 +15,7 @@ pub enum MjkbProtocolVersion {
 }
 
 impl MjkbProtocolVersion {
-/// Return the numeric wire-version byte for this protocol handler.
+    /// Return the numeric wire-version byte for this protocol handler.
     pub const fn as_u8(self) -> u8 {
         self as u8
     }

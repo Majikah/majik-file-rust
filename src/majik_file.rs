@@ -700,7 +700,7 @@ impl MajikFile {
         Ok((result.bytes, result.payload))
     }
 
-/// Decrypt an MJKB binary using the supplied recipient identity; the declared wire version selects exactly one reader.
+    /// Decrypt an MJKB binary using the supplied recipient identity; the declared wire version selects exactly one reader.
     pub fn decrypt<'a>(
         source: &[u8],
         identity: impl Into<MajikFileDecryptIdentity<'a>>,
@@ -751,7 +751,7 @@ impl MajikFile {
         })
     }
 
-/// Decrypt this record's attached binary and return plaintext with its format-specific file metadata.
+    /// Decrypt this record's attached binary and return plaintext with its format-specific file metadata.
     pub fn decrypt_with_metadata<'a>(
         &self,
         identity: impl Into<MajikFileDecryptIdentity<'a>>,
@@ -764,7 +764,7 @@ impl MajikFile {
         Self::decrypt_with_metadata_from(bin, identity, self.signature.as_deref(), options)
     }
 
-/// Decrypt this record's attached MJKB binary and return the plaintext bytes.
+    /// Decrypt this record's attached MJKB binary and return the plaintext bytes.
     pub fn decrypt_binary<'a>(
         &self,
         identity: impl Into<MajikFileDecryptIdentity<'a>>,
@@ -850,7 +850,7 @@ impl MajikFile {
         })
     }
 
-/// Clear decrypted plaintext from every supplied record and report locked and skipped counts.
+    /// Clear decrypted plaintext from every supplied record and report locked and skipped counts.
     pub fn batch_lock<T: AsMut<MajikFile>>(files: &mut [T]) -> BatchLockResult {
         let (mut locked, mut skipped) = (0, 0);
         for item in files.iter_mut() {
@@ -922,7 +922,7 @@ impl MajikFile {
             .unwrap_or(false)
     }
 
-/// Hydrate a legacy JSON record and optionally attach its separately stored encrypted binary.
+    /// Hydrate a legacy JSON record and optionally attach its separately stored encrypted binary.
     pub fn from_json(json: MajikFileJson, binary: Option<Vec<u8>>) -> Result<MajikFile> {
         MajikFileValidator::assert_schema_version(json.schema_version, FILE_SCHEMA_VERSION)?;
         let is_group = Self::detect_is_group_from_binary(binary.as_deref());
@@ -931,20 +931,20 @@ impl MajikFile {
 
     // ── .mjkb export ───────────────────────────────────────────────────────
 
-/// Return the encrypted MJKB bytes attached to this record, or an error when none are present.
+    /// Return the encrypted MJKB bytes attached to this record, or an error when none are present.
     pub fn to_mjkb(&self) -> Result<&[u8]> {
         self.binary
             .as_deref()
             .ok_or_else(MajikFileError::missing_binary)
     }
-/// Return the encrypted binary bytes attached to this record.
+    /// Return the encrypted binary bytes attached to this record.
     pub fn to_binary_bytes(&self) -> Result<&[u8]> {
         self.to_mjkb()
     }
 
     // ── MJKS trailer: [.mjkb][sig JSON][u32 BE len]["MJKS"] ────────────────
 
-/// Return whether bytes end with a structurally valid MJKS signature trailer.
+    /// Return whether bytes end with a structurally valid MJKS signature trailer.
     pub fn has_mjks_trailer(data: &[u8]) -> bool {
         data.len() >= MJKS_OVERHEAD + 23 && data[data.len() - MJKS_MAGIC_LEN..] == MJKS_MAGIC
     }
@@ -976,7 +976,7 @@ impl MajikFile {
         provider.from_json(&json).ok()
     }
 
-/// Return the MJKB container portion without an appended MJKS trailer.
+    /// Return the MJKB container portion without an appended MJKS trailer.
     pub fn strip_mjks_trailer(data: &[u8]) -> &[u8] {
         if !Self::has_mjks_trailer(data) {
             return data;
@@ -1052,28 +1052,28 @@ impl MajikFile {
         .collect()
     }
 
-/// Validate the legacy record's required metadata and supported record schema.
+    /// Validate the legacy record's required metadata and supported record schema.
     pub fn validate(&self) -> Result<()> {
         MajikFileValidator::assert_all(&self.collect_errors())
     }
 
     // ── Ownership / participants ───────────────────────────────────────────
 
-/// Check whether the supplied application user identifier owns this record.
+    /// Check whether the supplied application user identifier owns this record.
     pub fn user_is_owner(&self, user_id: &str) -> bool {
         !user_id.trim().is_empty() && self.user_id == user_id
     }
 
-/// Attach encrypted MJKB bytes to this record.
+    /// Attach encrypted MJKB bytes to this record.
     pub fn attach_binary(&mut self, binary: Vec<u8>) {
         self.binary = Some(binary);
     }
-/// Remove the encrypted binary from this record.
+    /// Remove the encrypted binary from this record.
     pub fn clear_binary(&mut self) {
         self.binary = None;
     }
 
-/// Check whether a public key or address is listed as a participant.
+    /// Check whether a public key or address is listed as a participant.
     pub fn has_participant_access(&self, public_key: &str) -> bool {
         !public_key.trim().is_empty() && self.participants.iter().any(|p| p == public_key)
     }
@@ -1091,7 +1091,7 @@ impl MajikFile {
 
     // ── Size / stats / dupes ───────────────────────────────────────────────
 
-/// Check whether the original file size exceeds the supplied limit in mebibytes.
+    /// Check whether the original file size exceeds the supplied limit in mebibytes.
     pub fn exceeds_size(&self, limit_mb: f64) -> Result<bool> {
         if !limit_mb.is_finite() || limit_mb <= 0.0 {
             return Err(MajikFileError::invalid_input(format!(
@@ -1101,7 +1101,7 @@ impl MajikFile {
         Ok(self.size_original as f64 > limit_mb * 1024.0 * 1024.0)
     }
 
-/// Return derived size, compression, participant, and signature statistics.
+    /// Return derived size, compression, participant, and signature statistics.
     pub fn get_stats(&self) -> MajikFileStats {
         MajikFileStats {
             id: self.id.clone(),
@@ -1119,30 +1119,30 @@ impl MajikFile {
         }
     }
 
-/// Compare original-content hashes between two records.
+    /// Compare original-content hashes between two records.
     pub fn is_duplicate_of(&self, other: &MajikFile) -> bool {
         self.file_hash == other.file_hash
     }
-/// Check whether raw plaintext matches an existing SHA-256 content hash.
+    /// Check whether raw plaintext matches an existing SHA-256 content hash.
     pub fn would_be_duplicate(raw: &[u8], existing_hash: &str) -> bool {
         sha256_hex(raw) == existing_hash
     }
 
     // ── Static helpers ─────────────────────────────────────────────────────
 
-/// Check the MJKB magic/header prefix without decrypting or authenticating the container.
+    /// Check the MJKB magic/header prefix without decrypting or authenticating the container.
     pub fn is_mjkb_candidate(data: &[u8]) -> bool {
         data.len() >= 5 && data[..4] == MJKB_MAGIC
     }
-/// Format a byte count for human-readable display.
+    /// Format a byte count for human-readable display.
     pub fn format_bytes(bytes: u64) -> String {
         format_bytes(bytes)
     }
-/// Infer a MIME type from a filename extension when the extension is known.
+    /// Infer a MIME type from a filename extension when the extension is known.
     pub fn infer_mime_type(filename: &str) -> Option<String> {
         infer_mime_type_from_filename(filename)
     }
-/// Return the encrypted payload's raw size in bytes.
+    /// Return the encrypted payload's raw size in bytes.
     pub fn get_raw_file_size(data: &[u8]) -> usize {
         data.len()
     }
@@ -1187,7 +1187,7 @@ impl MajikFile {
 
     // ── Signing ────────────────────────────────────────────────────────────
 
-/// Validate and attach a serialized signature record to this legacy file.
+    /// Validate and attach a serialized signature record to this legacy file.
     pub fn attach_signature<P: SignatureProvider>(
         &mut self,
         provider: &P,
@@ -1209,7 +1209,7 @@ impl MajikFile {
         Ok(())
     }
 
-/// Remove the signature currently attached to this legacy record.
+    /// Remove the signature currently attached to this legacy record.
     pub fn remove_signature(&mut self) {
         if self.signature.is_none() {
             return;

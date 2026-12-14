@@ -171,7 +171,7 @@ pub struct MjkbV4RecordSequenceValidator {
 }
 
 impl MjkbV4RecordSequenceValidator {
-/// Validate the next record header against the expected record sequence and manifest state.
+    /// Validate the next record header against the expected record sequence and manifest state.
     pub fn accept(&mut self, header: &MjkbV4RecordHeader) -> Result<()> {
         if self.finished || self.manifest_seen {
             return Err(format_error("the manifest must be the final record"));
