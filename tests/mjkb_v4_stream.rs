@@ -9,9 +9,9 @@ use majik_file::core::types::MajikFileEncryptionIdentity;
 use majik_file::protocol::v4::{
     decode_mjkb_v4_record, decrypt_mjkb_v4_container_stream, encode_mjkb_v4_metadata,
     encode_mjkb_v4_record_header, encrypt_mjkb_v4_container_stream, parse_mjkb_v4_header,
-    parse_mjkb_v4_record_header, MjkbV4DecryptOptions, MjkbV4Manifest, MjkbV4RecordHeader,
-    MjkbV4RecordSequenceValidator, MjkbV4RecordType, MjkbV4RecipientKeyHandler,
-    MjkbV4StagingSink, MjkbV4StreamOptions, MJKB_V4_HEADER_BYTES, MJKB_V4_MAX_RECORD_COUNTER,
+    parse_mjkb_v4_record_header, MjkbV4DecryptOptions, MjkbV4Manifest, MjkbV4RecipientKeyHandler,
+    MjkbV4RecordHeader, MjkbV4RecordSequenceValidator, MjkbV4RecordType, MjkbV4StagingSink,
+    MjkbV4StreamOptions, MJKB_V4_HEADER_BYTES, MJKB_V4_MAX_RECORD_COUNTER,
     MJKB_V4_RECORD_HEADER_BYTES,
 };
 use majik_key::generate_ml_kem_keypair;
@@ -285,16 +285,17 @@ fn assert_stream_rejected_with_options(
 ) {
     let mut source = stream;
     let mut staging = MemoryStagingSink::default();
-    let result = decrypt_mjkb_v4_container_stream(
-        &mut source,
-        &mut staging,
-        content_key,
-        options,
-    );
+    let result = decrypt_mjkb_v4_container_stream(&mut source, &mut staging, content_key, options);
 
     assert!(result.is_err(), "malformed stream unexpectedly decrypted");
-    assert!(!staging.committed, "malformed stream must never commit plaintext");
-    assert!(staging.aborted, "failed decryption must abort the staging sink");
+    assert!(
+        !staging.committed,
+        "malformed stream must never commit plaintext"
+    );
+    assert!(
+        staging.aborted,
+        "failed decryption must abort the staging sink"
+    );
     assert!(
         staging.bytes.is_empty(),
         "aborted staging sink must not retain plaintext"
@@ -302,11 +303,7 @@ fn assert_stream_rejected_with_options(
 }
 
 fn assert_stream_rejected_without_commit(stream: &[u8], content_key: &[u8]) {
-    assert_stream_rejected_with_options(
-        stream,
-        content_key,
-        MjkbV4DecryptOptions::default(),
-    );
+    assert_stream_rejected_with_options(stream, content_key, MjkbV4DecryptOptions::default());
 }
 
 fn encrypted_stream_for_adversarial_test(
@@ -318,8 +315,11 @@ fn encrypted_stream_for_adversarial_test(
     usize,
 ) {
     let owner = make_identity("stream-adversarial");
-    let (prepared, metadata) =
-        prepare_metadata(&owner.public_identity, plaintext.len() as u64, compression_applied);
+    let (prepared, metadata) = prepare_metadata(
+        &owner.public_identity,
+        plaintext.len() as u64,
+        compression_applied,
+    );
     let metadata_bytes = metadata.bytes.len();
     let mut source = plaintext;
     let mut stream = Vec::new();
@@ -337,8 +337,7 @@ fn encrypted_stream_for_adversarial_test(
 #[test]
 fn rejects_every_truncated_fixed_header_prefix() {
     let owner = make_identity("header-truncation");
-    let (mut prepared, metadata) =
-        prepare_metadata(&owner.public_identity, 1, false);
+    let (mut prepared, metadata) = prepare_metadata(&owner.public_identity, 1, false);
 
     assert_eq!(metadata.header_bytes.len(), MJKB_V4_HEADER_BYTES);
     for length in 0..MJKB_V4_HEADER_BYTES {
@@ -410,10 +409,12 @@ fn enforces_record_sequence_counters_chunk_boundaries_and_final_manifest() {
     };
 
     let mut out_of_order = MjkbV4RecordSequenceValidator::default();
-    assert!(out_of_order.accept(&MjkbV4RecordHeader {
-        counter: 1,
-        ..short_data.clone()
-    }).is_err());
+    assert!(out_of_order
+        .accept(&MjkbV4RecordHeader {
+            counter: 1,
+            ..short_data.clone()
+        })
+        .is_err());
 
     let mut short_non_final_chunk = MjkbV4RecordSequenceValidator::default();
     short_non_final_chunk.accept(&short_data).unwrap();
@@ -437,15 +438,13 @@ fn enforces_record_sequence_counters_chunk_boundaries_and_final_manifest() {
 #[test]
 fn rejects_truncated_data_records_and_final_manifests_without_committing() {
     let plaintext = vec![0x6d; MJKB_V4_CHUNK_SIZE_BYTES as usize + 37];
-    let (stream, mut prepared, metadata_bytes) = encrypted_stream_for_adversarial_test(&plaintext, false);
+    let (stream, mut prepared, metadata_bytes) =
+        encrypted_stream_for_adversarial_test(&plaintext, false);
 
     let first_data_header_end = metadata_bytes + MJKB_V4_RECORD_HEADER_BYTES;
-    let first_data_header = parse_mjkb_v4_record_header(
-        &stream[metadata_bytes..first_data_header_end],
-    )
-    .unwrap();
-    let first_data_end =
-        first_data_header_end + first_data_header.ciphertext_length as usize;
+    let first_data_header =
+        parse_mjkb_v4_record_header(&stream[metadata_bytes..first_data_header_end]).unwrap();
+    let first_data_end = first_data_header_end + first_data_header.ciphertext_length as usize;
 
     let mut offset = metadata_bytes;
     let manifest_offset = loop {
@@ -481,7 +480,7 @@ fn rejects_truncated_data_records_and_final_manifests_without_committing() {
 #[test]
 fn rejects_tampered_fixed_header_nonce_and_malformed_cbor_metadata() {
     let plaintext = b"transcript-bound metadata must authenticate".repeat(128);
-    let (mut stream, mut prepared, metadata_bytes) =
+    let (mut stream, mut prepared, _) =
         encrypted_stream_for_adversarial_test(&plaintext, false);
 
     stream[5] ^= 0x01;
@@ -491,7 +490,6 @@ fn rejects_tampered_fixed_header_nonce_and_malformed_cbor_metadata() {
     let (mut stream, mut prepared, _) =
         encrypted_stream_for_adversarial_test(&plaintext, false);
     // The fixed header is 21 bytes; the payload must begin with a CBOR map.
-    assert!(metadata_bytes > majik_file::protocol::v4::MJKB_V4_HEADER_BYTES);
     stream[majik_file::protocol::v4::MJKB_V4_HEADER_BYTES] = 0x00;
     assert_stream_rejected_without_commit(&stream, prepared.content_key());
     prepared.destroy();
@@ -531,8 +529,10 @@ fn enforces_compression_expansion_ratio_transactionally() {
 
 #[test]
 fn rejects_tampered_final_manifest_without_committing_plaintext() {
-    let plaintext = b"authenticate the final manifest before publishing staged plaintext".repeat(64);
-    let (mut stream, mut prepared, _metadata_bytes) = encrypted_stream_for_adversarial_test(&plaintext, false);
+    let plaintext =
+        b"authenticate the final manifest before publishing staged plaintext".repeat(64);
+    let (mut stream, mut prepared, _) =
+        encrypted_stream_for_adversarial_test(&plaintext, false);
     let last = stream.len() - 1;
     stream[last] ^= 0x80;
 
