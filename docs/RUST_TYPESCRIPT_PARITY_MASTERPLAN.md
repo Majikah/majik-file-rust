@@ -15,7 +15,7 @@ The remaining work is primarily at the public SDK, migration, signing, key-integ
 - The Rust CLI defaults to V3 and allows V4 through --format v4.
 - V4 encryption and decryption are available through MajikFileV4 and the lower-level streaming container functions.
 - Rust uses the SignatureProvider abstraction; the TypeScript SDK exposes a concrete Majik Signature integration.
-- The migration module currently defines the transactional sink contract and provenance data structure, but not the complete migration engine or CLI command.
+- The transactional V1–V3 to V4 migration engine is implemented in PR #25; the CLI migrate command remains a separate follow-up workstream.
 
 ## Goals
 
