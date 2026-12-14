@@ -352,8 +352,7 @@ pub(crate) fn decrypt_reader_to_writer_with_limits<R: Read, W: Write>(
                 })?;
             frame_decoder.set_max_block_size(Some(128 * 1024));
             frame_decoder.set_content_checksum(ContentChecksum::Verify);
-            let mut decoder =
-                StreamingDecoder::new_with_decoder(&mut chunk_reader, frame_decoder);
+            let mut decoder = StreamingDecoder::new_with_decoder(&mut chunk_reader, frame_decoder);
             copy_with_zeroizing_buffer(&mut decoder, &mut hashing_writer)
         } else {
             let mut decoder = StreamingDecoder::new(&mut chunk_reader);
