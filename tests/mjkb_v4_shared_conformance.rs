@@ -629,10 +629,7 @@ fn rejects_shared_invalid_record_sequences() {
     .unwrap();
     assert!(manifest_mismatch.accept(&mismatch_header).is_err());
 
-    for name in [
-        "dataAfterManifestHeadersHex",
-        "duplicateManifestHeadersHex",
-    ] {
+    for name in ["dataAfterManifestHeadersHex", "duplicateManifestHeadersHex"] {
         let headers = negative["recordSequences"][name]
             .as_array()
             .expect("invalid record sequence must be an array");
