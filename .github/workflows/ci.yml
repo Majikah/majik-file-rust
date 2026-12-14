@@ -41,15 +41,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Apply rustfmt and export formatted CLI Rust sources
-        run: |
-          cargo fmt --all
-          cargo fmt --all -- --check
-          for file in src/lib.rs src/cli.rs src/bin/mjkb.rs tests/cli.rs src/cli_core/*.rs; do
-            echo "RUST_FILE_BEGIN:$file"
-            base64 -w 76 "$file"
-            echo "RUST_FILE_END:$file"
-          done
+      - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --workspace --all-features --locked
       - run: cargo run --locked --features cli --bin mjkb -- --version
