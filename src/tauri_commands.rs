@@ -664,7 +664,7 @@ impl<W: Write> Write for PathOperationWriter<W> {
             {
                 self.context.cancellation.store(true, Ordering::Release);
             }
-            return Ok(written);
+            Ok(written)
         }
 
         #[cfg(not(test))]
