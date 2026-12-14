@@ -126,7 +126,7 @@ impl MajikCompressor {
         frame_decoder.set_content_checksum(ContentChecksum::Verify);
 
         let mut decoder = StreamingDecoder::new_with_decoder(data, frame_decoder);
-        let mut output = Vec::new();
+        let mut output = Zeroizing::new(Vec::new());
         let mut buffer = Zeroizing::new([0_u8; 64 * 1024]);
         let max_output_usize = usize::try_from(max_output_bytes).unwrap_or(usize::MAX);
 
@@ -150,7 +150,7 @@ impl MajikCompressor {
             output.extend_from_slice(&buffer[..count]);
         }
 
-        Ok(output)
+        Ok(std::mem::take(&mut *output))
     }
 
     /// Percentage size reduction, one decimal, clamped at 0.
