@@ -1,10 +1,10 @@
 {
   "format": "majikah.mjkb-v4.shared-conformance-vectors",
-  "fixtureVersion": 1,
+  "fixtureVersion": 2,
   "source": {
     "repository": "https://github.com/Majikah/majik-file",
-    "commit": "5803c5fff3bd910cf57f146cf7f8159d7a39d31f",
-    "description": "Generated deterministic byte vectors for the frozen MJKB V4 schema-1 suite. Test-only synthetic KEM patterns and fixed secrets are not valid ML-KEM key material or historical production artifacts."
+    "commit": "38a8540bbb7e2f70a22036bdfebb4c4a524be575",
+    "description": "Generated deterministic byte vectors for the frozen MJKB V4 schema-1 suite. Fixture version 2 adds shared malformed fixed-header, record-framing, and record-sequence inputs. Synthetic KEM patterns and fixed secrets are test-only and are not valid ML-KEM key material or historical production artifacts."
   },
   "constants": {
     "suiteId": "suite:mjkb-v4-ml-kem-768-hkdf-sha256-aes-256-gcm-sha-256-zstd-chunked-v1",
@@ -157,6 +157,43 @@
     "tamperedDataCiphertextAndTagHex": "d7f490b09c2569fe5305360e8bb2cd7d664a61a6",
     "dataRecordCounterGapHeaderHex": "01000000000000000200000011",
     "shortDataRecordLengthHeaderHex": "01000000000000000000000010",
-    "truncatedDataRecordHex": "010000000000000000000000"
+    "truncatedDataRecordHex": "010000000000000000000000",
+    "fixedHeaders": {
+      "invalidMagicHex": "004a4b4204202122232425262728292a2b00000562",
+      "unsupportedVersionHex": "4d4a4b4203202122232425262728292a2b00000562",
+      "zeroPayloadLengthHex": "4d4a4b4204202122232425262728292a2b00000000",
+      "oversizedPayloadLengthHex": "4d4a4b4204202122232425262728292a2b00400001",
+      "truncatedFixedHeaderHex": "4d4a4b4204202122232425262728292a2b000005",
+      "payloadLengthTooShortHex": "4d4a4b4204202122232425262728292a2b00000561",
+      "payloadLengthTooLongHex": "4d4a4b4204202122232425262728292a2b00000563"
+    },
+    "recordHeaders": {
+      "unknownRecordTypeHex": "ff000000000000000000000014",
+      "counterAboveMaximumHex": "01000000010000000000000011",
+      "reservedDataCounterHex": "0100000000ffffffff00000011",
+      "undersizedDataCiphertextHex": "01000000000000000000000010",
+      "oversizedDataCiphertextHex": "01000000000000000000100011",
+      "oversizedManifestCiphertextHex": "02000000000000000000001011",
+      "truncatedRecordHeaderHex": "010000000000000000000000"
+    },
+    "records": {
+      "truncatedCiphertextRecordHex": "0100000000000000000000001100000000000000000000000000000000",
+      "trailingByteRecordHex": "010000000000000000000000110000000000000000000000000000000000ff"
+    },
+    "recordSequences": {
+      "shortNonFinalDataHeadersHex": [
+        "01000000000000000000000011",
+        "01000000000000000100000011"
+      ],
+      "manifestCounterMismatchHex": "02000000000000000100000011",
+      "dataAfterManifestHeadersHex": [
+        "02000000000000000000000011",
+        "01000000000000000000000011"
+      ],
+      "duplicateManifestHeadersHex": [
+        "02000000000000000000000011",
+        "02000000000000000000000011"
+      ]
+    }
   }
 }

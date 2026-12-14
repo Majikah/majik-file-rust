@@ -34,9 +34,11 @@ The MJKB format version and JSON record schema version are separate axes. A v2 b
 
 ## MJKB V4 conformance corpus
 
-The shared TypeScript/Rust known-answer corpus is maintained in the TypeScript repository at [test/fixtures/mjkb-v4/conformance-vectors.json](https://github.com/Majikah/majik-file/blob/main/test/fixtures/mjkb-v4/conformance-vectors.json) and vendored byte-for-byte in this repository at `tests/fixtures/mjkb-v4/conformance-vectors.json`. The Rust test `mjkb_v4_shared_conformance` reads that JSON file directly; when the canonical fixture changes, update the vendored copy from the same commit and verify both files have an identical Git blob SHA.
+The canonical TypeScript/Rust conformance corpus is fixture version **2**, maintained at [test/fixtures/mjkb-v4/conformance-vectors.json](https://github.com/Majikah/majik-file/blob/main/test/fixtures/mjkb-v4/conformance-vectors.json) and vendored byte-for-byte at `tests/fixtures/mjkb-v4/conformance-vectors.json`. The Rust integration test `mjkb_v4_shared_conformance` reads this file directly and exercises shared CBOR, transcript, fixed-header, record-framing, malformed-input, and record-sequence vectors.
 
-The fixture is generated conformance material, not a historical file artifact. Its synthetic ML-KEM patterns are not valid KEM public keys or encapsulations. It does not replace provenance-backed V1/V2/V3 compatibility files or an independent cryptographic review.
+When the canonical fixture changes, copy it without edits and verify both repositories have an identical Git blob SHA. Do not maintain separate Rust expected-byte constants.
+
+The fixture is generated test material, not a historical file artifact. Its synthetic ML-KEM patterns are not valid KEM public keys or encapsulations. The authenticated stream fixture bypasses KEM decapsulation. It does not replace valid end-to-end ML-KEM fixture coverage, provenance-backed V1/V2/V3 compatibility files, or an independent cryptographic review.
 
 
 ## How encryption works
