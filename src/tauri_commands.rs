@@ -266,15 +266,15 @@ pub fn cmd_generate_ml_kem_keypair() -> KeypairResult {
     }
 }
 
+fn requested_encrypt_format(format_version: Option<u8>) -> u8 {
+    format_version.unwrap_or(MJKB_V4_FORMAT_VERSION)
+}
+
 /// Encrypt an in-memory file and return MJKB bytes plus format-aware metadata.
 ///
 /// The default request format is V4. V4 metadata is returned as an application
 /// envelope and is not a legacy `MajikFileJson` database row.
 #[tauri::command]
-fn requested_encrypt_format(format_version: Option<u8>) -> u8 {
-    format_version.unwrap_or(MJKB_V4_FORMAT_VERSION)
-}
-
 pub fn cmd_encrypt_file(req: EncryptRequest) -> Result<EncryptResult, String> {
     let format_version = requested_encrypt_format(req.format_version);
     let options = MajikFileCreateOptions {
