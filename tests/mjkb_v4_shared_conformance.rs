@@ -3,6 +3,11 @@
 //! The JSON corpus is copied byte-for-byte from Majikah/majik-file. Do not
 //! duplicate its expected hex strings in Rust-only fixtures.
 
+use majik_file::core::cbor::mjkb_v4_payload::{
+    MjkbV4CekWrapper, MjkbV4DistributionMode, MjkbV4FileMetadata, MjkbV4Payload, MjkbV4Recipient,
+    MjkbV4StreamParameters, MJKB_V4_KEM_ID, MJKB_V4_PAYLOAD_SCHEMA, MJKB_V4_SUITE_ID,
+    MJKB_V4_WRAPPING_AEAD_ID,
+};
 use majik_file::core::cbor::{
     decode_deterministic_cbor, encode_deterministic_cbor, CborLimits, CborValue,
 };
@@ -10,30 +15,22 @@ use majik_file::core::crypto::encryption::{
     DecryptionInput, EncryptionHandler, EncryptionInput, AES_256_GCM_HANDLER,
 };
 use majik_file::core::crypto::transcripts::mjkb_v4::{
-    build_mjkb_v4_chunk_aad, build_mjkb_v4_manifest_aad,
-    build_mjkb_v4_recipient_wrap_aad, build_mjkb_v4_recipient_wrap_key_info,
-    build_mjkb_v4_recipient_wrap_key_salt, compute_mjkb_v4_kem_public_key_fingerprint,
-    compute_mjkb_v4_metadata_digest, derive_mjkb_v4_recipient_wrapping_key,
-    derive_mjkb_v4_stream_nonce, MjkbV4RecipientTranscriptContext,
-};
-use majik_file::core::cbor::mjkb_v4_payload::{
-    MjkbV4CekWrapper, MjkbV4DistributionMode, MjkbV4FileMetadata, MjkbV4Payload,
-    MjkbV4Recipient, MjkbV4StreamParameters,
-    MJKB_V4_KEM_ID, MJKB_V4_PAYLOAD_SCHEMA, MJKB_V4_SUITE_ID,
-    MJKB_V4_WRAPPING_AEAD_ID,
-};
-use majik_file::protocol::v4::{
-    decode_mjkb_v4_record, decrypt_mjkb_v4_container_stream,
-    encode_mjkb_v4_record_header, parse_mjkb_v4_record_header,
-    MjkbV4DecryptOptions, MjkbV4RecordHeader, MjkbV4RecordSequenceValidator,
-    MjkbV4RecordType, MjkbV4StagingSink,
+    build_mjkb_v4_chunk_aad, build_mjkb_v4_manifest_aad, build_mjkb_v4_recipient_wrap_aad,
+    build_mjkb_v4_recipient_wrap_key_info, build_mjkb_v4_recipient_wrap_key_salt,
+    compute_mjkb_v4_kem_public_key_fingerprint, compute_mjkb_v4_metadata_digest,
+    derive_mjkb_v4_recipient_wrapping_key, derive_mjkb_v4_stream_nonce,
+    MjkbV4RecipientTranscriptContext,
 };
 use majik_file::core::error::{MajikFileError, Result};
+use majik_file::protocol::v4::{
+    decode_mjkb_v4_record, decrypt_mjkb_v4_container_stream, encode_mjkb_v4_record_header,
+    parse_mjkb_v4_record_header, MjkbV4DecryptOptions, MjkbV4RecordHeader,
+    MjkbV4RecordSequenceValidator, MjkbV4RecordType, MjkbV4StagingSink,
+};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-const FIXTURE_JSON: &str =
-    include_str!("fixtures/mjkb-v4/conformance-vectors.json");
+const FIXTURE_JSON: &str = include_str!("fixtures/mjkb-v4/conformance-vectors.json");
 
 fn fixture() -> Value {
     serde_json::from_str(FIXTURE_JSON).expect("shared MJKB V4 JSON fixture must parse")
@@ -44,7 +41,9 @@ fn string(value: &Value) -> &str {
 }
 
 fn number(value: &Value) -> u64 {
-    value.as_u64().expect("fixture value must be an unsigned JSON integer")
+    value
+        .as_u64()
+        .expect("fixture value must be an unsigned JSON integer")
 }
 
 fn hex_bytes(value: &Value) -> Vec<u8> {
@@ -55,7 +54,11 @@ fn patterned_bytes(length: usize, reverse: bool) -> Vec<u8> {
     (0..length)
         .map(|index| {
             let value = (index & 0xff) as u8;
-            if reverse { 0xff_u8.wrapping_sub(value) } else { value }
+            if reverse {
+                0xff_u8.wrapping_sub(value)
+            } else {
+                value
+            }
         })
         .collect()
 }
@@ -94,8 +97,7 @@ fn payload_from_fixture(value: &Value) -> MjkbV4Payload {
         .map(|recipient| {
             recipient_from_fixture(
                 recipient,
-                recipient["encapsulationPattern"].as_str()
-                    == Some("reverse-byte-index-mod-256"),
+                recipient["encapsulationPattern"].as_str() == Some("reverse-byte-index-mod-256"),
                 string(&root["constants"]["kemKeyId"]),
             )
         })
@@ -203,11 +205,9 @@ fn consumes_the_exact_shared_fixture_and_reconstructs_canonical_cbor_vectors() {
             }
         })
         .collect();
-    let encoded_boundaries = encode_deterministic_cbor(
-        &CborValue::Array(boundary_values),
-        CborLimits::default(),
-    )
-    .unwrap();
+    let encoded_boundaries =
+        encode_deterministic_cbor(&CborValue::Array(boundary_values), CborLimits::default())
+            .unwrap();
     assert_eq!(
         hex::encode(encoded_boundaries),
         string(&root["cbor"]["unsignedIntegerBoundaries"]["encodedHex"])
@@ -386,24 +386,17 @@ fn matches_shared_metadata_aad_nonce_and_record_framing_vectors() {
 
     let stream = &root["authenticatedStream"];
     assert_eq!(
-        hex::encode(encode_mjkb_v4_record_header(
-            MjkbV4RecordType::Data,
-            0,
-            20,
-        ).unwrap()),
+        hex::encode(encode_mjkb_v4_record_header(MjkbV4RecordType::Data, 0, 20,).unwrap()),
         string(&stream["dataRecordHeaderHex"])
     );
     assert_eq!(
-        hex::encode(encode_mjkb_v4_record_header(
-            MjkbV4RecordType::Manifest,
-            1,
-            60,
-        ).unwrap()),
+        hex::encode(encode_mjkb_v4_record_header(MjkbV4RecordType::Manifest, 1, 60,).unwrap()),
         string(&stream["manifestRecordHeaderHex"])
     );
 
     let mut sequence = MjkbV4RecordSequenceValidator::default();
-    let data_header = parse_mjkb_v4_record_header(&hex_bytes(&stream["dataRecordHeaderHex"])).unwrap();
+    let data_header =
+        parse_mjkb_v4_record_header(&hex_bytes(&stream["dataRecordHeaderHex"])).unwrap();
     let manifest_header =
         parse_mjkb_v4_record_header(&hex_bytes(&stream["manifestRecordHeaderHex"])).unwrap();
     sequence.accept(&data_header).unwrap();
@@ -431,7 +424,10 @@ fn decrypts_the_shared_authenticated_stream_and_aborts_on_the_shared_tamper_vect
     assert!(staging.committed);
     assert!(!staging.aborted);
     assert_eq!(staging.bytes, expected_plaintext);
-    assert_eq!(hex::encode(result.content_digest), string(&vector["contentDigestHex"]));
+    assert_eq!(
+        hex::encode(result.content_digest),
+        string(&vector["contentDigestHex"])
+    );
     assert_eq!(result.original_bytes, expected_plaintext.len() as u64);
     assert_eq!(result.data_chunk_count, 1);
 
@@ -486,12 +482,9 @@ fn rejects_the_shared_malformed_cbor_and_record_inputs() {
     let root_stream = container_from_stream_vector(&root);
     let vector = &root["authenticatedStream"];
     let key = hex_bytes(&vector["contentKeyHex"]);
-    let payload_length =
-        u32::from_be_bytes(root_stream[17..21].try_into().unwrap()) as usize;
+    let payload_length = u32::from_be_bytes(root_stream[17..21].try_into().unwrap()) as usize;
     let data_start = 21 + payload_length;
-    let data_record_end = data_start
-        + 13
-        + hex_bytes(&vector["dataCiphertextAndTagHex"]).len();
+    let data_record_end = data_start + 13 + hex_bytes(&vector["dataCiphertextAndTagHex"]).len();
 
     for invalid in [
         root_stream[..data_record_end].to_vec(), // missing mandatory manifest
