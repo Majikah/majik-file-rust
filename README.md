@@ -22,6 +22,50 @@ mjkb --help
 mjkb migrate ./legacy.mjkb --source-key ./source.mjkkey
 ```
 
+## Tauri path-based streaming
+
+Enable the optional `tauri` feature to expose native path-based streaming
+commands. The encrypted input/output paths stay in Rust; file bytes and
+plaintext are not passed through Tauri IPC as JavaScript byte arrays.
+
+Omitting `formatVersion` preserves the established V3 streaming-encryption
+request and response contract. V4 is an explicit opt-in:
+
+```typescript
+import { invoke } from "@tauri-apps/api/core";
+
+const result = await invoke("cmd_encrypt_file_streaming", {
+  req: {
+    inputPath,
+    outputPath,
+    identity,
+    recipients,
+    formatVersion: 4,
+    distributionMode: "shared", // "shared" or "perRecipient"
+    compression: true,
+    maxBytes: 25 * 1024 * 1024 * 1024,
+  },
+});
+```
+
+V4 shared mode writes one container to `outputPath`; the owner is included
+automatically alongside the additional recipients. V4 per-recipient mode
+treats `outputPath` as a new directory and stages one independent
+`recipient-NNN.mjkb` container for the owner and each additional recipient.
+The directory is published only after every container has been finalized.
+The response lists each output path, recipient fingerprint, byte count,
+data-record count, and plaintext SHA-256 digest. V4 uses its fixed 1 MiB
+record size; a supplied `chunkSize` must match that profile. V4 compression
+is controlled explicitly by the `compression` request field.
+
+`cmd_decrypt_file_streaming` detects V1–V4 automatically. V3 and V4 use
+bounded-memory streaming; V1/V2 retain their legacy whole-buffer decoder.
+V4 distribution mode is selected from authenticated-format metadata, and
+plaintext is staged to a sibling temporary file until records, the final
+manifest, stream lengths, digest, and exact EOF all validate. A source MJKS
+trailer is excluded from the container stream and is not reinterpreted as a
+signature over plaintext.
+
 ## Compatibility contract
 
 - New encryption through `MajikFile::create` writes **MJKB v3** (format byte `0x03`).
