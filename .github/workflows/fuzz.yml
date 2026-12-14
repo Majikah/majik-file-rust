@@ -1,0 +1,54 @@
+name: MJKB Fuzz Smoke
+
+on:
+  pull_request:
+    paths:
+      - "fuzz/**"
+      - ".github/workflows/fuzz.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "19 4 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    name: ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: fuzz_mjkb_v4_parsers
+            max_len: 4194304
+          - target: fuzz_mjkb_v4_zstd_frames
+            max_len: 1048576
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@nightly
+
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --locked
+
+      - name: Prepare crash artifact directory
+        run: mkdir -p "fuzz/artifacts/${{ matrix.target }}"
+
+      - name: Run bounded coverage-guided fuzz smoke
+        run: >
+          cargo fuzz run "${{ matrix.target }}" --
+          -max_total_time=60
+          -max_len=${{ matrix.max_len }}
+          -print_final_stats=1
+          -artifact_prefix="fuzz/artifacts/${{ matrix.target }}/"
+
+      - name: Upload crash artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-artifacts-${{ matrix.target }}
+          path: fuzz/artifacts/${{ matrix.target }}/
+          if-no-files-found: ignore
