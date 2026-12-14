@@ -1005,6 +1005,11 @@ pub async fn cmd_encrypt_file_streaming(
                 "Unsupported requested MJKB format version: {other}"
             )),
         };
+        let result = if result.is_err() && context.check_cancelled().is_err() {
+            Err(FILE_OPERATION_CANCELLED.to_string())
+        } else {
+            result
+        };
         drop(registration);
         result
     })
@@ -1176,6 +1181,11 @@ pub async fn cmd_decrypt_file_streaming(
     let context = registration.context();
     tauri::async_runtime::spawn_blocking(move || {
         let result = decrypt_file_path_with_context(req, &context);
+        let result = if result.is_err() && context.check_cancelled().is_err() {
+            Err(FILE_OPERATION_CANCELLED.to_string())
+        } else {
+            result
+        };
         drop(registration);
         result
     })
