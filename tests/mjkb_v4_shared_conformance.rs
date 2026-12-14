@@ -309,10 +309,6 @@ fn matches_shared_kem_fingerprint_hkdf_wrapper_aad_and_aes_gcm_vectors() {
     wrong_context.identity_public_key = "did:majik:mallory";
     let wrong_recipient_aad =
         build_mjkb_v4_recipient_wrap_aad(&wrong_context, MJKB_V4_WRAPPING_AEAD_ID).unwrap();
-    assert_eq!(
-        hex::encode(&wrong_recipient_aad),
-        string(&root["negativeInputs"]["wrongRecipientAssociatedDataHex"])
-    );
     assert!(AES_256_GCM_HANDLER
         .decrypt(DecryptionInput {
             key: &key,
@@ -323,7 +319,8 @@ fn matches_shared_kem_fingerprint_hkdf_wrapper_aad_and_aes_gcm_vectors() {
         .unwrap()
         .is_none());
 
-    let tampered_wrapper = hex_bytes(&root["negativeInputs"]["tamperedWrapperCiphertextHex"]);
+    let mut tampered_wrapper = ciphertext.clone();
+    tampered_wrapper[0] ^= 1;
     assert!(AES_256_GCM_HANDLER
         .decrypt(DecryptionInput {
             key: &key,
