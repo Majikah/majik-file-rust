@@ -1764,4 +1764,83 @@ mod tests {
         fs::remove_dir_all(workspace).expect("remove workspace");
     }
 
+
+    #[test]
+    fn duplicate_active_operation_ids_are_rejected_without_replacing_original_token() {
+        let operation_id = format!("tauri-test-{}", generate_uuid());
+        let registration = RegisteredPathOperation::register(Some(&operation_id))
+            .expect("register first operation");
+        assert!(RegisteredPathOperation::register(Some(&operation_id)).is_err());
+        assert!(cmd_cancel_file_operation(operation_id.clone()).expect("cancel first operation"));
+        assert!(registration.context().check_cancelled().is_err());
+        drop(registration);
+        assert!(!cmd_cancel_file_operation(operation_id).expect("operation was unregistered"));
+    }
+
+    #[test]
+    fn injected_v3_path_decryption_write_failure_cleans_staging_file() {
+        let workspace = test_workspace();
+        let input_path = workspace.join("source.bin");
+        fs::write(&input_path, vec![0x71u8; 512 * 1024 + 9]).expect("write source");
+        let (owner, owner_secret) = test_identity("v3-decrypt-failure-owner");
+        let fingerprint = owner.fingerprint.clone();
+        let encrypted_path = workspace.join("source-v3.mjkb");
+        let request = StreamingEncryptRequest {
+            input_path,
+            output_path: encrypted_path.clone(),
+            identity: owner,
+            recipients: Vec::new(),
+            original_name: Some("source.bin".to_string()),
+            mime_type: Some("application/octet-stream".to_string()),
+            compression: Some(false),
+            compression_level: None,
+            chunk_size: None,
+            max_bytes: Some(1024 * 1024),
+            format_version: None,
+            operation_id: None,
+            distribution_mode: None,
+        };
+        encrypt_v3_path(request).expect("create V3 source");
+
+        let plaintext_path = workspace.join("failed-v3-plaintext.bin");
+        let context = PathOperationContext::failing_after_write_bytes(32 * 1024);
+        assert!(decrypt_file_path_with_context(
+            decrypt_request(encrypted_path, plaintext_path.clone(), fingerprint, owner_secret),
+            &context
+        ).is_err());
+        assert!(!plaintext_path.exists());
+        assert!(fs::read_dir(&workspace).unwrap().all(|entry| !entry.unwrap()
+            .file_name().to_string_lossy().ends_with(".partial")));
+        fs::remove_dir_all(workspace).expect("remove workspace");
+    }
+
+    #[test]
+    fn cancellation_during_v4_path_decryption_never_publishes_plaintext() {
+        let workspace = test_workspace();
+        let input_path = workspace.join("source.bin");
+        fs::write(&input_path, vec![0x79u8; 2 * 1024 * 1024 + 7]).expect("write source");
+        let (owner, owner_secret) = test_identity("v4-cancel-decrypt-owner");
+        let fingerprint = owner.fingerprint.clone();
+        let encrypted_path = workspace.join("source.mjkb");
+        encrypt_v4_path(
+            encrypt_request(
+                input_path, encrypted_path.clone(), owner, Vec::new(),
+                StreamingDistributionMode::Shared,
+            ),
+            StreamingDistributionMode::Shared,
+        ).expect("create V4 source");
+
+        let plaintext_path = workspace.join("cancelled-plaintext.bin");
+        let context = PathOperationContext::cancelling_after_write_bytes(32 * 1024);
+        assert!(decrypt_file_path_with_context(
+            decrypt_request(encrypted_path, plaintext_path.clone(), fingerprint, owner_secret),
+            &context
+        ).is_err());
+        assert!(context.cancellation.load(Ordering::Acquire));
+        assert!(!plaintext_path.exists());
+        assert!(fs::read_dir(&workspace).unwrap().all(|entry| !entry.unwrap()
+            .file_name().to_string_lossy().ends_with(".partial")));
+        fs::remove_dir_all(workspace).expect("remove workspace");
+    }
+
 }
