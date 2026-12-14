@@ -16,8 +16,22 @@ fn help_lists_core_file_commands() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("encrypt"));
     assert!(stdout.contains("decrypt"));
+    assert!(stdout.contains("migrate"));
     assert!(stdout.contains("inspect"));
     assert!(stdout.contains("validate"));
+}
+
+#[test]
+fn migrate_help_exposes_source_target_and_output_controls() {
+    let output = run(&["migrate", "--help"]);
+    assert!(output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("--source-key"));
+    assert!(stdout.contains("--target-key"));
+    assert!(stdout.contains("--target-format"));
+    assert!(stdout.contains("--recipient"));
+    assert!(stdout.contains("--overwrite"));
+    assert!(stdout.contains("--passphrase-stdin"));
 }
 
 #[test]
