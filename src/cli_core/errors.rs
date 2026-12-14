@@ -19,15 +19,24 @@ pub struct CliError {
 
 impl CliError {
     pub fn usage(message: impl Into<String>) -> Self {
-        Self { kind: CliErrorKind::Usage, message: message.into() }
+        Self {
+            kind: CliErrorKind::Usage,
+            message: message.into(),
+        }
     }
 
     pub fn operation(message: impl Into<String>) -> Self {
-        Self { kind: CliErrorKind::Operation, message: message.into() }
+        Self {
+            kind: CliErrorKind::Operation,
+            message: message.into(),
+        }
     }
 
     pub fn cancelled(message: impl Into<String>) -> Self {
-        Self { kind: CliErrorKind::Cancelled, message: message.into() }
+        Self {
+            kind: CliErrorKind::Cancelled,
+            message: message.into(),
+        }
     }
 
     pub fn exit_code(&self) -> u8 {

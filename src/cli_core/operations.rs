@@ -32,13 +32,11 @@ use zeroize::Zeroizing;
 
 use super::errors::{CliError, CliOutcome};
 use super::io::{
-    file_len, mjkb_body_len, open_readonly, read_prefix_at, AtomicOutput,
-    MAX_LEGACY_BUFFER_BYTES, MAX_METADATA_BYTES,
+    file_len, mjkb_body_len, open_readonly, read_prefix_at, AtomicOutput, MAX_LEGACY_BUFFER_BYTES,
+    MAX_METADATA_BYTES,
 };
 use super::key::{load_key_file, to_decryption_identity, to_encryption_identity, to_recipient};
-use super::types::{
-    CliResult, DecryptArgs, Distribution, EncryptArgs, OutputFormat, ValidateArgs,
-};
+use super::types::{CliResult, DecryptArgs, Distribution, EncryptArgs, OutputFormat, ValidateArgs};
 
 const MJKB_MAGIC: &[u8; 4] = b"MJKB";
 const V3_HEADER_BYTES: usize = 21;
@@ -92,12 +90,13 @@ fn read_body(file: &mut File, body_len: u64, maximum: u64, path: &Path) -> CliOu
     }
     file.seek(SeekFrom::Start(0))?;
     let mut reader = file.take(body_len);
-    let capacity = usize::try_from(body_len)
-        .map_err(|_| CliError::operation("Container length exceeds this platform's address space."))?;
+    let capacity = usize::try_from(body_len).map_err(|_| {
+        CliError::operation("Container length exceeds this platform's address space.")
+    })?;
     let mut bytes = Vec::new();
-    bytes
-        .try_reserve_exact(capacity)
-        .map_err(|error| CliError::operation(format!("Unable to allocate input buffer: {error}")))?;
+    bytes.try_reserve_exact(capacity).map_err(|error| {
+        CliError::operation(format!("Unable to allocate input buffer: {error}"))
+    })?;
     reader.read_to_end(&mut bytes)?;
     if bytes.len() as u64 != body_len {
         bytes.fill(0);
@@ -109,22 +108,32 @@ fn read_body(file: &mut File, body_len: u64, maximum: u64, path: &Path) -> CliOu
     Ok(bytes)
 }
 
-fn inspect_v4(file: &mut File, body_len: u64, signature_attached: bool) -> CliOutcome<ContainerInfo> {
+fn inspect_v4(
+    file: &mut File,
+    body_len: u64,
+    signature_attached: bool,
+) -> CliOutcome<ContainerInfo> {
     if body_len < MJKB_V4_HEADER_BYTES as u64 {
-        return Err(CliError::operation("MJKB V4 file is shorter than its fixed header."));
+        return Err(CliError::operation(
+            "MJKB V4 file is shorter than its fixed header.",
+        ));
     }
     let header_bytes = read_prefix_at(file, 0, MJKB_V4_HEADER_BYTES)?;
     let header = parse_mjkb_v4_header(&header_bytes)
         .map_err(|error| CliError::operation(error.to_string()))?;
     let payload_len = header.payload_length as usize;
     if payload_len > MJKB_V4_MAX_PAYLOAD_BYTES || payload_len > MAX_METADATA_BYTES * 4 {
-        return Err(CliError::operation("MJKB V4 metadata exceeds the supported inspection limit."));
+        return Err(CliError::operation(
+            "MJKB V4 metadata exceeds the supported inspection limit.",
+        ));
     }
     let metadata_end = (MJKB_V4_HEADER_BYTES as u64)
         .checked_add(payload_len as u64)
         .ok_or_else(|| CliError::operation("MJKB V4 metadata length overflow."))?;
     if body_len < metadata_end.saturating_add(MIN_GCM_TAG_BYTES) {
-        return Err(CliError::operation("MJKB V4 metadata extends beyond the container body."));
+        return Err(CliError::operation(
+            "MJKB V4 metadata extends beyond the container body.",
+        ));
     }
     let payload_bytes = read_prefix_at(file, MJKB_V4_HEADER_BYTES as u64, payload_len)?;
     let metadata = parse_mjkb_v4_metadata(&header_bytes, &payload_bytes)
@@ -138,17 +147,24 @@ fn inspect_v4(file: &mut File, body_len: u64, signature_attached: bool) -> CliOu
         name: payload.file.name,
         mime_type: payload.file.mime_type,
         original_size: Some(payload.file.original_size),
-        distribution: Some(match payload.mode {
-            MjkbV4DistributionMode::Shared => "shared",
-            MjkbV4DistributionMode::PerRecipient => "per-recipient",
-        }.to_string()),
+        distribution: Some(
+            match payload.mode {
+                MjkbV4DistributionMode::Shared => "shared",
+                MjkbV4DistributionMode::PerRecipient => "per-recipient",
+            }
+            .to_string(),
+        ),
         compression: Some(payload.stream.compression_applied),
         chunk_size: Some(payload.stream.chunk_size),
         stream_suite: Some("AES-256-GCM-CHUNKED-1".to_string()),
     })
 }
 
-fn inspect_v3(file: &mut File, body_len: u64, signature_attached: bool) -> CliOutcome<ContainerInfo> {
+fn inspect_v3(
+    file: &mut File,
+    body_len: u64,
+    signature_attached: bool,
+) -> CliOutcome<ContainerInfo> {
     if body_len < (V3_HEADER_BYTES + MIN_GCM_TAG_BYTES as usize) as u64 {
         return Err(CliError::operation("MJKB V3 file is too short."));
     }
@@ -158,11 +174,15 @@ fn inspect_v3(file: &mut File, body_len: u64, signature_attached: bool) -> CliOu
     }
     let payload_len = u32::from_be_bytes(header[17..21].try_into().unwrap()) as usize;
     if payload_len == 0 || payload_len > MAX_METADATA_BYTES {
-        return Err(CliError::operation("MJKB V3 payload length is invalid or exceeds the 1 MiB inspection limit."));
+        return Err(CliError::operation(
+            "MJKB V3 payload length is invalid or exceeds the 1 MiB inspection limit.",
+        ));
     }
     let minimum = V3_HEADER_BYTES as u64 + payload_len as u64 + MIN_GCM_TAG_BYTES;
     if body_len < minimum {
-        return Err(CliError::operation("MJKB V3 payload extends beyond the container body."));
+        return Err(CliError::operation(
+            "MJKB V3 payload extends beyond the container body.",
+        ));
     }
     let payload_bytes = read_prefix_at(file, V3_HEADER_BYTES as u64, payload_len)?;
     let payload: MjkbPayloadV3 = serde_json::from_slice(&payload_bytes)
@@ -175,19 +195,34 @@ fn inspect_v3(file: &mut File, body_len: u64, signature_attached: bool) -> CliOu
         name: payload.n().map(str::to_string),
         mime_type: payload.m().map(str::to_string),
         original_size: None,
-        distribution: Some(if payload.is_group() { "shared-group" } else { "single" }.to_string()),
+        distribution: Some(
+            if payload.is_group() {
+                "shared-group"
+            } else {
+                "single"
+            }
+            .to_string(),
+        ),
         compression: Some(payload.z()),
         chunk_size: Some(payload.chunk_size()),
         stream_suite: Some(payload.stream_suite().to_string()),
     })
 }
 
-fn inspect_legacy(file: &mut File, path: &Path, body_len: u64, signature_attached: bool) -> CliOutcome<ContainerInfo> {
+fn inspect_legacy(
+    file: &mut File,
+    path: &Path,
+    body_len: u64,
+    signature_attached: bool,
+) -> CliOutcome<ContainerInfo> {
     let bytes = read_body(file, body_len, MAX_LEGACY_BUFFER_BYTES, path)?;
-    let decoded = crate::core::mjkb_codec::decode_mjkb(&bytes)
-        .map_err(|error| CliError::operation(error.to_string()))?;
+    let decoded =
+        majik_file::decode_mjkb(&bytes).map_err(|error| CliError::operation(error.to_string()))?;
     if decoded.version != MJKB_VERSION_LEGACY && decoded.version != MJKB_VERSION {
-        return Err(CliError::operation(format!("Unsupported MJKB version {}.", decoded.version)));
+        return Err(CliError::operation(format!(
+            "Unsupported MJKB version {}.",
+            decoded.version
+        )));
     }
     let info = ContainerInfo {
         version: decoded.version,
@@ -196,7 +231,14 @@ fn inspect_legacy(file: &mut File, path: &Path, body_len: u64, signature_attache
         name: decoded.payload.n().map(str::to_string),
         mime_type: decoded.payload.m().map(str::to_string),
         original_size: None,
-        distribution: Some(if decoded.payload.is_group() { "group" } else { "single" }.to_string()),
+        distribution: Some(
+            if decoded.payload.is_group() {
+                "group"
+            } else {
+                "single"
+            }
+            .to_string(),
+        ),
         compression: decoded.payload.z(),
         chunk_size: None,
         stream_suite: None,
@@ -209,21 +251,31 @@ fn inspect_path(path: &Path) -> CliOutcome<ContainerInfo> {
     let total_size = file.metadata()?.len();
     let (body_len, signature_attached) = mjkb_body_len(&mut file)?;
     if body_len < 5 {
-        return Err(CliError::operation("Input is too short to be an MJKB container."));
+        return Err(CliError::operation(
+            "Input is too short to be an MJKB container.",
+        ));
     }
     let magic_version = read_prefix_at(&mut file, 0, 5)?;
     if &magic_version[..4] != MJKB_MAGIC {
-        return Err(CliError::operation("Input is missing the MJKB magic bytes."));
+        return Err(CliError::operation(
+            "Input is missing the MJKB magic bytes.",
+        ));
     }
     match magic_version[4] {
-        MJKB_VERSION_LEGACY | MJKB_VERSION => inspect_legacy(&mut file, path, body_len, signature_attached),
+        MJKB_VERSION_LEGACY | MJKB_VERSION => {
+            inspect_legacy(&mut file, path, body_len, signature_attached)
+        }
         MJKB_VERSION_STREAMING => inspect_v3(&mut file, body_len, signature_attached),
         MJKB_VERSION_V4 => inspect_v4(&mut file, body_len, signature_attached),
-        version => Err(CliError::operation(format!("Unsupported MJKB version {version} (supported: V1–V4)."))),
+        version => Err(CliError::operation(format!(
+            "Unsupported MJKB version {version} (supported: V1âV4)."
+        ))),
     }
     .and_then(|info| {
         if total_size < body_len {
-            Err(CliError::operation("Container body length exceeds file size."))
+            Err(CliError::operation(
+                "Container body length exceeds file size.",
+            ))
         } else {
             Ok(info)
         }
@@ -256,7 +308,13 @@ fn default_decrypted_path(input: &Path) -> PathBuf {
 }
 
 fn compression_override(compress: bool, no_compress: bool) -> Option<bool> {
-    if compress { Some(true) } else if no_compress { Some(false) } else { None }
+    if compress {
+        Some(true)
+    } else if no_compress {
+        Some(false)
+    } else {
+        None
+    }
 }
 
 pub fn run_encrypt(args: &EncryptArgs) -> CliOutcome<CliResult> {
@@ -288,14 +346,20 @@ pub fn run_encrypt(args: &EncryptArgs) -> CliOutcome<CliResult> {
     let filename = output_input_name(&args.input);
     let mime_type = infer_mime_type_from_filename(&filename);
     let compression = compression_override(args.compress, args.no_compress);
-    let compression_applied = compression.unwrap_or_else(|| should_compress_mime(mime_type.as_deref()));
+    let compression_applied =
+        compression.unwrap_or_else(|| should_compress_mime(mime_type.as_deref()));
 
     match args.format {
         OutputFormat::V3 => {
             if args.distribution != Distribution::Shared {
-                return Err(CliError::usage("--distribution per-recipient is only available with --format v4."));
+                return Err(CliError::usage(
+                    "--distribution per-recipient is only available with --format v4.",
+                ));
             }
-            let target = args.output.clone().unwrap_or_else(|| default_encrypted_path(&args.input));
+            let target = args
+                .output
+                .clone()
+                .unwrap_or_else(|| default_encrypted_path(&args.input));
             let mut output = AtomicOutput::new(&target, args.overwrite)?;
             let mut options = StreamingOptions {
                 compression,
@@ -313,7 +377,8 @@ pub fn run_encrypt(args: &EncryptArgs) -> CliOutcome<CliResult> {
                 Some(&filename),
                 mime_type.as_deref(),
                 &mut options,
-            ).map_err(|error| CliError::operation(error.to_string()));
+            )
+            .map_err(|error| CliError::operation(error.to_string()));
             let result = match result {
                 Ok(result) => result,
                 Err(error) => {
@@ -323,17 +388,21 @@ pub fn run_encrypt(args: &EncryptArgs) -> CliOutcome<CliResult> {
             };
             output.flush()?;
             output.commit()?;
-            Ok(CliResult::success("encrypt", "Created an authenticated MJKB V3 container.", serde_json::json!({
-                "formatVersion": 3,
-                "distribution": "shared",
-                "output": output.target().display().to_string(),
-                "originalBytes": result.original_bytes,
-                "storedStreamBytes": result.compressed_bytes,
-                "chunks": result.chunks,
-                "fileHash": result.file_hash,
-                "recipients": result.participants.len(),
-                "compressed": result.compression_alg.is_some(),
-            })))
+            Ok(CliResult::success(
+                "encrypt",
+                "Created an authenticated MJKB V3 container.",
+                serde_json::json!({
+                    "formatVersion": 3,
+                    "distribution": "shared",
+                    "output": output.target().display().to_string(),
+                    "originalBytes": result.original_bytes,
+                    "storedStreamBytes": result.compressed_bytes,
+                    "chunks": result.chunks,
+                    "fileHash": result.file_hash,
+                    "recipients": result.participants.len(),
+                    "compressed": result.compression_alg.is_some(),
+                }),
+            ))
         }
         OutputFormat::V4 => {
             let file = MjkbV4FileMetadata {
@@ -348,7 +417,10 @@ pub fn run_encrypt(args: &EncryptArgs) -> CliOutcome<CliResult> {
             };
             match args.distribution {
                 Distribution::Shared => {
-                    let target = args.output.clone().unwrap_or_else(|| default_encrypted_path(&args.input));
+                    let target = args
+                        .output
+                        .clone()
+                        .unwrap_or_else(|| default_encrypted_path(&args.input));
                     let mut output = AtomicOutput::new(&target, args.overwrite)?;
                     source_file.seek(SeekFrom::Start(0))?;
                     let result = encrypt_mjkb_v4_shared_container(
@@ -359,8 +431,12 @@ pub fn run_encrypt(args: &EncryptArgs) -> CliOutcome<CliResult> {
                             recipients: &recipients,
                             file,
                         },
-                        MjkbV4ContainerEncryptOptions { compression_applied, stream },
-                    ).map_err(|error| CliError::operation(error.to_string()));
+                        MjkbV4ContainerEncryptOptions {
+                            compression_applied,
+                            stream,
+                        },
+                    )
+                    .map_err(|error| CliError::operation(error.to_string()));
                     let result = match result {
                         Ok(result) => result,
                         Err(error) => {
@@ -370,15 +446,19 @@ pub fn run_encrypt(args: &EncryptArgs) -> CliOutcome<CliResult> {
                     };
                     output.flush()?;
                     output.commit()?;
-                    Ok(CliResult::success("encrypt", "Created an authenticated MJKB V4 shared container.", serde_json::json!({
-                        "formatVersion": 4,
-                        "distribution": "shared",
-                        "output": output.target().display().to_string(),
-                        "originalBytes": result.stream.original_bytes,
-                        "dataChunks": result.stream.data_chunk_count,
-                        "recipients": 1 + recipients.len(),
-                        "compressed": compression_applied,
-                    })))
+                    Ok(CliResult::success(
+                        "encrypt",
+                        "Created an authenticated MJKB V4 shared container.",
+                        serde_json::json!({
+                            "formatVersion": 4,
+                            "distribution": "shared",
+                            "output": output.target().display().to_string(),
+                            "originalBytes": result.stream.original_bytes,
+                            "dataChunks": result.stream.data_chunk_count,
+                            "recipients": 1 + recipients.len(),
+                            "compressed": compression_applied,
+                        }),
+                    ))
                 }
                 Distribution::PerRecipient => {
                     let output_dir = args.output.clone().unwrap_or_else(|| {
@@ -388,12 +468,15 @@ pub fn run_encrypt(args: &EncryptArgs) -> CliOutcome<CliResult> {
                     });
                     std::fs::create_dir_all(&output_dir)?;
                     let mut entries = Vec::with_capacity(1 + recipients.len());
-                    let mut participants: Vec<MajikFileEncryptionIdentity> = Vec::with_capacity(1 + recipients.len());
+                    let mut participants: Vec<MajikFileEncryptionIdentity> =
+                        Vec::with_capacity(1 + recipients.len());
                     participants.push(owner_identity.clone());
-                    participants.extend(recipients.iter().map(|recipient| MajikFileEncryptionIdentity {
-                        fingerprint: recipient.fingerprint.clone(),
-                        public_key: recipient.public_key.clone(),
-                        ml_kem_public_key: recipient.ml_kem_public_key.clone(),
+                    participants.extend(recipients.iter().map(|recipient| {
+                        MajikFileEncryptionIdentity {
+                            fingerprint: recipient.fingerprint.clone(),
+                            public_key: recipient.public_key.clone(),
+                            ml_kem_public_key: recipient.ml_kem_public_key.clone(),
+                        }
                     }));
                     for (index, participant) in participants.iter().enumerate() {
                         let stem = sha256_hex(participant.fingerprint.as_bytes());
@@ -403,9 +486,16 @@ pub fn run_encrypt(args: &EncryptArgs) -> CliOutcome<CliResult> {
                         let result = encrypt_mjkb_v4_per_recipient_container(
                             &mut input,
                             &mut output,
-                            MjkbV4PerRecipientContainerEncryptInput { recipient: participant, file: &file },
-                            MjkbV4ContainerEncryptOptions { compression_applied, stream },
-                        ).map_err(|error| CliError::operation(error.to_string()));
+                            MjkbV4PerRecipientContainerEncryptInput {
+                                recipient: participant,
+                                file: &file,
+                            },
+                            MjkbV4ContainerEncryptOptions {
+                                compression_applied,
+                                stream,
+                            },
+                        )
+                        .map_err(|error| CliError::operation(error.to_string()));
                         let result = match result {
                             Ok(result) => result,
                             Err(error) => {
@@ -423,13 +513,20 @@ pub fn run_encrypt(args: &EncryptArgs) -> CliOutcome<CliResult> {
                             "dataChunks": result.stream.data_chunk_count,
                         }));
                     }
-                    Ok(CliResult::success("encrypt", format!("Created {} independent MJKB V4 recipient containers.", entries.len()), serde_json::json!({
-                        "formatVersion": 4,
-                        "distribution": "per-recipient",
-                        "outputDirectory": output_dir.display().to_string(),
-                        "compressed": compression_applied,
-                        "outputs": entries,
-                    })))
+                    Ok(CliResult::success(
+                        "encrypt",
+                        format!(
+                            "Created {} independent MJKB V4 recipient containers.",
+                            entries.len()
+                        ),
+                        serde_json::json!({
+                            "formatVersion": 4,
+                            "distribution": "per-recipient",
+                            "outputDirectory": output_dir.display().to_string(),
+                            "compressed": compression_applied,
+                            "outputs": entries,
+                        }),
+                    ))
                 }
             }
         }
@@ -441,7 +538,10 @@ pub fn run_decrypt(args: &DecryptArgs) -> CliOutcome<CliResult> {
     let (body_len, signature_attached) = mjkb_body_len(&mut file)?;
     file.seek(SeekFrom::Start(0))?;
     let info = inspect_path(&args.input)?;
-    let output_path = args.output.clone().unwrap_or_else(|| default_decrypted_path(&args.input));
+    let output_path = args
+        .output
+        .clone()
+        .unwrap_or_else(|| default_decrypted_path(&args.input));
 
     let mut key = load_key_file(&args.key)?;
     let identity = to_decryption_identity(&mut key, args.passphrase_stdin)?;
@@ -449,25 +549,38 @@ pub fn run_decrypt(args: &DecryptArgs) -> CliOutcome<CliResult> {
 
     match info.version {
         MJKB_VERSION_LEGACY | MJKB_VERSION => {
-            let encrypted = read_body(&mut file, body_len, args.max_bytes.unwrap_or(MAX_LEGACY_BUFFER_BYTES).min(MAX_LEGACY_BUFFER_BYTES), &args.input)?;
+            let encrypted = read_body(
+                &mut file,
+                body_len,
+                args.max_bytes
+                    .unwrap_or(MAX_LEGACY_BUFFER_BYTES)
+                    .min(MAX_LEGACY_BUFFER_BYTES),
+                &args.input,
+            )?;
             let mut plaintext = Zeroizing::new(
                 MajikFile::decrypt(&encrypted, MajikFileDecryptIdentity::from(&identity), None)
-                    .map_err(|error| CliError::operation(error.to_string()))?
+                    .map_err(|error| CliError::operation(error.to_string()))?,
             );
             let mut output = AtomicOutput::new(&output_path, args.overwrite)?;
             if let Err(error) = output.write_all(plaintext.as_slice()) {
                 output.abort();
                 plaintext.as_mut_slice().fill(0);
-                return Err(CliError::operation(format!("Unable to write plaintext output: {error}")));
+                return Err(CliError::operation(format!(
+                    "Unable to write plaintext output: {error}"
+                )));
             }
             plaintext.as_mut_slice().fill(0);
             output.flush()?;
             output.commit()?;
-            Ok(CliResult::success("decrypt", format!("Decrypted and wrote MJKB V{} plaintext.", info.version), serde_json::json!({
-                "formatVersion": info.version,
-                "output": output.target().display().to_string(),
-                "signatureAttached": signature_attached,
-            })))
+            Ok(CliResult::success(
+                "decrypt",
+                format!("Decrypted and wrote MJKB V{} plaintext.", info.version),
+                serde_json::json!({
+                    "formatVersion": info.version,
+                    "output": output.target().display().to_string(),
+                    "signatureAttached": signature_attached,
+                }),
+            ))
         }
         MJKB_VERSION_STREAMING => {
             let mut source = file.take(body_len);
@@ -492,14 +605,18 @@ pub fn run_decrypt(args: &DecryptArgs) -> CliOutcome<CliResult> {
             };
             output.flush()?;
             output.commit()?;
-            Ok(CliResult::success("decrypt", "Authenticated the MJKB V3 stream and published plaintext.", serde_json::json!({
-                "formatVersion": 3,
-                "output": output.target().display().to_string(),
-                "originalBytes": result.original_bytes,
-                "chunks": result.chunks,
-                "fileHash": result.file_hash,
-                "signatureAttached": signature_attached,
-            })))
+            Ok(CliResult::success(
+                "decrypt",
+                "Authenticated the MJKB V3 stream and published plaintext.",
+                serde_json::json!({
+                    "formatVersion": 3,
+                    "output": output.target().display().to_string(),
+                    "originalBytes": result.original_bytes,
+                    "chunks": result.chunks,
+                    "fileHash": result.file_hash,
+                    "signatureAttached": signature_attached,
+                }),
+            ))
         }
         MJKB_VERSION_V4 => {
             let mut source = file.take(body_len);
@@ -524,7 +641,9 @@ pub fn run_decrypt(args: &DecryptArgs) -> CliOutcome<CliResult> {
                 ),
                 _ => {
                     output.abort();
-                    return Err(CliError::operation("MJKB V4 distribution mode is unavailable."));
+                    return Err(CliError::operation(
+                        "MJKB V4 distribution mode is unavailable.",
+                    ));
                 }
             };
             let result = match result {
@@ -535,16 +654,22 @@ pub fn run_decrypt(args: &DecryptArgs) -> CliOutcome<CliResult> {
                 }
             };
             // The V4 staging sink commits only after record, manifest, digest and EOF checks.
-            Ok(CliResult::success("decrypt", "Authenticated the MJKB V4 stream and published plaintext.", serde_json::json!({
-                "formatVersion": 4,
-                "output": output.target().display().to_string(),
-                "originalBytes": result.original_bytes,
-                "dataChunks": result.data_chunk_count,
-                "contentDigest": hex::encode(result.content_digest),
-                "signatureAttached": signature_attached,
-            })))
+            Ok(CliResult::success(
+                "decrypt",
+                "Authenticated the MJKB V4 stream and published plaintext.",
+                serde_json::json!({
+                    "formatVersion": 4,
+                    "output": output.target().display().to_string(),
+                    "originalBytes": result.original_bytes,
+                    "dataChunks": result.data_chunk_count,
+                    "contentDigest": hex::encode(result.content_digest),
+                    "signatureAttached": signature_attached,
+                }),
+            ))
         }
-        version => Err(CliError::operation(format!("Unsupported MJKB format version {version}."))),
+        version => Err(CliError::operation(format!(
+            "Unsupported MJKB format version {version}."
+        ))),
     }
 }
 
@@ -553,12 +678,24 @@ struct DiscardSink {
     aborted: bool,
 }
 impl DiscardSink {
-    fn new() -> Self { Self { committed: false, aborted: false } }
+    fn new() -> Self {
+        Self {
+            committed: false,
+            aborted: false,
+        }
+    }
 }
 impl MjkbV4StagingSink for DiscardSink {
-    fn write(&mut self, _bytes: &[u8]) -> crate::core::error::Result<()> { Ok(()) }
-    fn commit(&mut self) -> crate::core::error::Result<()> { self.committed = true; Ok(()) }
-    fn abort(&mut self, _reason: &MajikFileError) { self.aborted = true; }
+    fn write(&mut self, _bytes: &[u8]) -> crate::core::error::Result<()> {
+        Ok(())
+    }
+    fn commit(&mut self) -> crate::core::error::Result<()> {
+        self.committed = true;
+        Ok(())
+    }
+    fn abort(&mut self, _reason: &MajikFileError) {
+        self.aborted = true;
+    }
 }
 
 pub fn run_inspect(args: &super::types::InspectArgs) -> CliOutcome<CliResult> {
@@ -586,18 +723,29 @@ pub fn run_validate(args: &ValidateArgs) -> CliOutcome<CliResult> {
     file.seek(SeekFrom::Start(0))?;
     match info.version {
         MJKB_VERSION_LEGACY | MJKB_VERSION => {
-            let encrypted = read_body(&mut file, body_len, args.max_bytes.unwrap_or(MAX_LEGACY_BUFFER_BYTES).min(MAX_LEGACY_BUFFER_BYTES), &args.input)?;
+            let encrypted = read_body(
+                &mut file,
+                body_len,
+                args.max_bytes
+                    .unwrap_or(MAX_LEGACY_BUFFER_BYTES)
+                    .min(MAX_LEGACY_BUFFER_BYTES),
+                &args.input,
+            )?;
             let mut plaintext = Zeroizing::new(
                 MajikFile::decrypt(&encrypted, MajikFileDecryptIdentity::from(&identity), None)
-                    .map_err(|error| CliError::operation(error.to_string()))?
+                    .map_err(|error| CliError::operation(error.to_string()))?,
             );
             let bytes = plaintext.len();
             plaintext.as_mut_slice().fill(0);
-            Ok(CliResult::success("validate", "Legacy MJKB decryption authenticated successfully.", serde_json::json!({
-                "authenticated": true,
-                "formatVersion": info.version,
-                "originalBytes": bytes,
-            })))
+            Ok(CliResult::success(
+                "validate",
+                "Legacy MJKB decryption authenticated successfully.",
+                serde_json::json!({
+                    "authenticated": true,
+                    "formatVersion": info.version,
+                    "originalBytes": bytes,
+                }),
+            ))
         }
         MJKB_VERSION_STREAMING => {
             let mut source = file.take(body_len);
@@ -612,28 +760,50 @@ pub fn run_validate(args: &ValidateArgs) -> CliOutcome<CliResult> {
                 &mut sink,
                 MajikFileDecryptIdentity::from(&identity),
                 &mut options,
-            ).map_err(|error| CliError::operation(error.to_string()))?;
-            Ok(CliResult::success("validate", "MJKB V3 records, manifest, digest and EOF authenticated successfully.", serde_json::json!({
-                "authenticated": true,
-                "formatVersion": 3,
-                "originalBytes": result.original_bytes,
-                "chunks": result.chunks,
-            })))
+            )
+            .map_err(|error| CliError::operation(error.to_string()))?;
+            Ok(CliResult::success(
+                "validate",
+                "MJKB V3 records, manifest, digest and EOF authenticated successfully.",
+                serde_json::json!({
+                    "authenticated": true,
+                    "formatVersion": 3,
+                    "originalBytes": result.original_bytes,
+                    "chunks": result.chunks,
+                }),
+            ))
         }
         MJKB_VERSION_V4 => {
             let mut source = file.take(body_len);
             let mut sink = DiscardSink::new();
             let result = match info.distribution.as_deref() {
                 Some("shared") => decrypt_mjkb_v4_shared_container(
-                    &mut source, &mut sink, MjkbV4DecryptIdentity::from(&identity),
-                    MjkbV4DecryptOptions { max_bytes: args.max_bytes, max_transformed_bytes: Some(body_len), ..Default::default() },
+                    &mut source,
+                    &mut sink,
+                    MjkbV4DecryptIdentity::from(&identity),
+                    MjkbV4DecryptOptions {
+                        max_bytes: args.max_bytes,
+                        max_transformed_bytes: Some(body_len),
+                        ..Default::default()
+                    },
                 ),
                 Some("per-recipient") => decrypt_mjkb_v4_per_recipient_container(
-                    &mut source, &mut sink, MjkbV4DecryptIdentity::from(&identity),
-                    MjkbV4DecryptOptions { max_bytes: args.max_bytes, max_transformed_bytes: Some(body_len), ..Default::default() },
+                    &mut source,
+                    &mut sink,
+                    MjkbV4DecryptIdentity::from(&identity),
+                    MjkbV4DecryptOptions {
+                        max_bytes: args.max_bytes,
+                        max_transformed_bytes: Some(body_len),
+                        ..Default::default()
+                    },
                 ),
-                _ => return Err(CliError::operation("MJKB V4 distribution mode is unavailable.")),
-            }.map_err(|error| CliError::operation(error.to_string()))?;
+                _ => {
+                    return Err(CliError::operation(
+                        "MJKB V4 distribution mode is unavailable.",
+                    ))
+                }
+            }
+            .map_err(|error| CliError::operation(error.to_string()))?;
             Ok(CliResult::success("validate", "MJKB V4 recipient wrapper, records, manifest, digest and EOF authenticated successfully.", serde_json::json!({
                 "authenticated": true,
                 "formatVersion": 4,
@@ -644,19 +814,25 @@ pub fn run_validate(args: &ValidateArgs) -> CliOutcome<CliResult> {
                 "stagingAborted": sink.aborted,
             })))
         }
-        version => Err(CliError::operation(format!("Unsupported MJKB format version {version}."))),
+        version => Err(CliError::operation(format!(
+            "Unsupported MJKB format version {version}."
+        ))),
     }
 }
 
 pub fn run_algorithms() -> CliOutcome<CliResult> {
-    Ok(CliResult::success("algorithms", "Native Majik File format and operation capabilities.", serde_json::json!({
-        "wireFormats": [
-            { "version": 1, "read": true, "write": false, "description": "Legacy single-buffer MJKB" },
-            { "version": 2, "read": true, "write": true, "description": "Legacy AES-GCM MJKB" },
-            { "version": 3, "read": true, "write": true, "default": true, "description": "Chunked AES-256-GCM with authenticated manifest and streaming Zstandard" },
-            { "version": 4, "read": true, "write": true, "default": false, "description": "Deterministic CBOR metadata, recipient-wrapped CEK and authenticated chunk stream" }
-        ],
-        "operations": ["encrypt", "decrypt", "inspect", "validate"],
-        "identityFormats": [".mjkkey", "Majik Key JSON"],
-    })))
+    Ok(CliResult::success(
+        "algorithms",
+        "Native Majik File format and operation capabilities.",
+        serde_json::json!({
+            "wireFormats": [
+                { "version": 1, "read": true, "write": false, "description": "Legacy single-buffer MJKB" },
+                { "version": 2, "read": true, "write": true, "description": "Legacy AES-GCM MJKB" },
+                { "version": 3, "read": true, "write": true, "default": true, "description": "Chunked AES-256-GCM with authenticated manifest and streaming Zstandard" },
+                { "version": 4, "read": true, "write": true, "default": false, "description": "Deterministic CBOR metadata, recipient-wrapped CEK and authenticated chunk stream" }
+            ],
+            "operations": ["encrypt", "decrypt", "inspect", "validate"],
+            "identityFormats": [".mjkkey", "Majik Key JSON"],
+        }),
+    ))
 }

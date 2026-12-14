@@ -17,17 +17,24 @@ pub fn load_key_file(path: &Path) -> CliOutcome<MajikKey> {
     let result = if bytes.starts_with(b"MJKKEY") {
         MajikKey::from_mjkkey(&bytes)
     } else {
-        let text = std::str::from_utf8(&bytes)
-            .map_err(|error| CliError::operation(format!("Majik Key file is not valid UTF-8: {error}")))?;
+        let text = std::str::from_utf8(&bytes).map_err(|error| {
+            CliError::operation(format!("Majik Key file is not valid UTF-8: {error}"))
+        })?;
         MajikKey::from_json_str(text)
     };
     bytes.fill(0);
-    result.map_err(|error| CliError::operation(format!("Unable to load Majik Key {}: {error}", path.display())))
+    result.map_err(|error| {
+        CliError::operation(format!(
+            "Unable to load Majik Key {}: {error}",
+            path.display()
+        ))
+    })
 }
 
 pub fn to_encryption_identity(key: &MajikKey) -> CliOutcome<MajikFileEncryptionIdentity> {
-    let public_key = key.get_public_key(KeyId::MlKem768)
-        .map_err(|error| CliError::operation(format!("Majik Key has no ML-KEM-768 public key: {error}")))?;
+    let public_key = key.get_public_key(KeyId::MlKem768).map_err(|error| {
+        CliError::operation(format!("Majik Key has no ML-KEM-768 public key: {error}"))
+    })?;
     Ok(MajikFileEncryptionIdentity {
         public_key: key.public_key_base64().to_string(),
         fingerprint: key.fingerprint().to_string(),
@@ -59,8 +66,9 @@ pub fn to_decryption_identity(
 ) -> CliOutcome<MajikFileIdentity> {
     unlock_key(key, passphrase_stdin)?;
     let public = to_encryption_identity(key)?;
-    let secret = key.get_private_key(KeyId::MlKem768)
-        .map_err(|error| CliError::operation(format!("Majik Key has no ML-KEM-768 private key: {error}")))?;
+    let secret = key.get_private_key(KeyId::MlKem768).map_err(|error| {
+        CliError::operation(format!("Majik Key has no ML-KEM-768 private key: {error}"))
+    })?;
     key.lock();
 
     Ok(MajikFileIdentity {

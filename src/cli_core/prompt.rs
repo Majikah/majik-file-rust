@@ -17,10 +17,14 @@ pub fn get_passphrase(read_stdin: bool, prompt: &str) -> CliOutcome<Zeroizing<St
         io::stdin()
             .take((MAX_PASSPHRASE_BYTES + 1) as u64)
             .read_to_end(&mut bytes)
-            .map_err(|error| CliError::operation(format!("Unable to read passphrase from stdin: {error}")))?;
+            .map_err(|error| {
+                CliError::operation(format!("Unable to read passphrase from stdin: {error}"))
+            })?;
         if bytes.len() > MAX_PASSPHRASE_BYTES {
             bytes.fill(0);
-            return Err(CliError::usage("Passphrase input exceeds the 4096-byte limit."));
+            return Err(CliError::usage(
+                "Passphrase input exceeds the 4096-byte limit.",
+            ));
         }
         while matches!(bytes.last(), Some(b'\n' | b'\r')) {
             bytes.pop();
@@ -53,7 +57,9 @@ fn validate(value: String) -> CliOutcome<Zeroizing<String>> {
         return Err(CliError::operation("Passphrase must not be empty."));
     }
     if value.len() > MAX_PASSPHRASE_BYTES {
-        return Err(CliError::usage("Passphrase input exceeds the 4096-byte limit."));
+        return Err(CliError::usage(
+            "Passphrase input exceeds the 4096-byte limit.",
+        ));
     }
     Ok(Zeroizing::new(value))
 }

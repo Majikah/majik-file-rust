@@ -18,7 +18,12 @@ pub fn print_json_result(result: &CliResult) {
 }
 
 pub fn print_result(result: &CliResult) {
-    println!("{}  {}: {}", if result.ok { "OK" } else { "FAILED" }, result.command, result.message);
+    println!(
+        "{}  {}: {}",
+        if result.ok { "OK" } else { "FAILED" },
+        result.command,
+        result.message
+    );
     if let Some(data) = &result.data {
         if let Some(object) = data.as_object() {
             for (key, value) in object {
@@ -44,7 +49,11 @@ pub fn print_failure(error: &CliError, json: bool) {
             "error": { "kind": format!("{:?}", error.kind).to_lowercase(), "message": error.message },
             "exitCode": error.exit_code()
         });
-        let _ = writeln!(io::stderr(), "{}", serde_json::to_string(&value).unwrap_or_default());
+        let _ = writeln!(
+            io::stderr(),
+            "{}",
+            serde_json::to_string(&value).unwrap_or_default()
+        );
     } else {
         eprintln!("mjkb: {}", error.message);
     }

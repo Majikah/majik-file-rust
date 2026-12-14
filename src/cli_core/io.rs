@@ -123,9 +123,9 @@ pub fn read_file_limited(path: &Path, max_bytes: u64) -> CliOutcome<Vec<u8>> {
                 path.display()
             )));
         }
-        output
-            .try_reserve(read)
-            .map_err(|error| CliError::operation(format!("Unable to allocate input buffer: {error}")))?;
+        output.try_reserve(read).map_err(|error| {
+            CliError::operation(format!("Unable to allocate input buffer: {error}"))
+        })?;
         output.extend_from_slice(&chunk[..read]);
     }
     Ok(output)
@@ -157,7 +157,9 @@ pub fn mjkb_body_len(file: &mut File) -> CliOutcome<(u64, bool)> {
     }
     let signature_len = u32::from_be_bytes(footer[0..4].try_into().unwrap()) as u64;
     if signature_len == 0 || signature_len > MAX_SIGNATURE_TRAILER_BYTES {
-        return Err(CliError::operation("Malformed MJKS trailer: invalid signature length."));
+        return Err(CliError::operation(
+            "Malformed MJKS trailer: invalid signature length.",
+        ));
     }
     let trailer_len = signature_len
         .checked_add(8)
@@ -165,7 +167,9 @@ pub fn mjkb_body_len(file: &mut File) -> CliOutcome<(u64, bool)> {
     let body_len = total
         .checked_sub(trailer_len)
         .filter(|length| *length >= 21)
-        .ok_or_else(|| CliError::operation("Malformed MJKS trailer: signature extends past the file."))?;
+        .ok_or_else(|| {
+            CliError::operation("Malformed MJKS trailer: signature extends past the file.")
+        })?;
     Ok((body_len, true))
 }
 
@@ -179,7 +183,10 @@ pub struct AtomicOutput {
 impl AtomicOutput {
     pub fn new(target: &Path, overwrite: bool) -> CliOutcome<Self> {
         let target = resolve_cli_path(target);
-        let parent = target.parent().filter(|path| !path.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        let parent = target
+            .parent()
+            .filter(|path| !path.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
         fs::create_dir_all(parent)?;
         if target.exists() && !overwrite {
             return Err(CliError::operation(format!(
@@ -191,8 +198,14 @@ impl AtomicOutput {
             .prefix(".mjkb-")
             .suffix(".partial")
             .tempfile_in(parent)
-            .map_err(|error| CliError::operation(format!("Unable to create temporary output: {error}")))?;
-        Ok(Self { target, temp: Some(temp), overwrite })
+            .map_err(|error| {
+                CliError::operation(format!("Unable to create temporary output: {error}"))
+            })?;
+        Ok(Self {
+            target,
+            temp: Some(temp),
+            overwrite,
+        })
     }
 
     pub fn target(&self) -> &Path {
@@ -201,9 +214,10 @@ impl AtomicOutput {
 
     /// Flush, sync and atomically publish the staged file.
     pub fn commit(&mut self) -> io::Result<()> {
-        let temp = self.temp.take().ok_or_else(|| {
-            io::Error::other("temporary output is already closed")
-        })?;
+        let temp = self
+            .temp
+            .take()
+            .ok_or_else(|| io::Error::other("temporary output is already closed"))?;
         temp.as_file().sync_all()?;
         let persisted = if self.overwrite {
             temp.persist(&self.target)

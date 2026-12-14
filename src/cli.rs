@@ -7,7 +7,7 @@
 use std::ffi::OsString;
 use std::process::ExitCode;
 
-use clap::{Parser, error::ErrorKind};
+use clap::{error::ErrorKind, Parser};
 
 use crate::cli_core::errors::CliOutcome;
 use crate::cli_core::operations;
@@ -34,13 +34,13 @@ Passphrases are never accepted as command-line arguments:
   --passphrase-stdin         read one passphrase line from stdin
   otherwise                  prompt without echo on an interactive terminal
 
-Exit codes: 0 success · 1 operation failed · 2 usage error · 130 cancelled.";
+Exit codes: 0 success Â· 1 operation failed Â· 2 usage error Â· 130 cancelled.";
 
 #[derive(Debug, Parser)]
 #[command(
     name = "mjkb",
     version,
-    about = "Majik File CLI — encrypt, decrypt, inspect and validate MJKB containers.",
+    about = "Majik File CLI â encrypt, decrypt, inspect and validate MJKB containers.",
     after_help = AFTER_HELP,
     arg_required_else_help = true
 )]
@@ -53,10 +53,7 @@ struct Cli {
     command: Commands,
 }
 
-fn execute(
-    json: bool,
-    work: impl FnOnce() -> CliOutcome<CliResult>,
-) -> ExitCode {
+fn execute(json: bool, work: impl FnOnce() -> CliOutcome<CliResult>) -> ExitCode {
     match work() {
         Ok(result) => {
             if json {
@@ -113,18 +110,15 @@ mod parser_tests {
 
     #[test]
     fn encrypt_defaults_to_v3() {
-        let parsed = Cli::try_parse_from([
-            "mjkb",
-            "encrypt",
-            "input.bin",
-            "--key",
-            "owner.mjkkey",
-        ])
-        .unwrap();
+        let parsed =
+            Cli::try_parse_from(["mjkb", "encrypt", "input.bin", "--key", "owner.mjkkey"]).unwrap();
         match parsed.command {
             Commands::Encrypt(args) => {
                 assert_eq!(args.format, crate::cli_core::types::OutputFormat::V3);
-                assert_eq!(args.distribution, crate::cli_core::types::Distribution::Shared);
+                assert_eq!(
+                    args.distribution,
+                    crate::cli_core::types::Distribution::Shared
+                );
             }
             _ => panic!("expected encrypt command"),
         }
@@ -152,7 +146,10 @@ mod parser_tests {
             Commands::Encrypt(args) => {
                 assert_eq!(args.recipients.len(), 2);
                 assert_eq!(args.format, crate::cli_core::types::OutputFormat::V4);
-                assert_eq!(args.distribution, crate::cli_core::types::Distribution::PerRecipient);
+                assert_eq!(
+                    args.distribution,
+                    crate::cli_core::types::Distribution::PerRecipient
+                );
             }
             _ => panic!("expected encrypt command"),
         }

@@ -37,7 +37,7 @@ pub struct EncryptArgs {
     /// Disable compression even when MIME policy would enable it.
     #[arg(long = "no-compress", conflicts_with = "compress")]
     pub no_compress: bool,
-    /// Zstandard compression level (1–22).
+    /// Zstandard compression level (1â22).
     #[arg(long, value_parser = clap::value_parser!(i32).range(1..=22))]
     pub compression_level: Option<i32>,
     /// Maximum plaintext input bytes.
@@ -90,7 +90,7 @@ pub struct ValidateArgs {
 pub enum Commands {
     /// Encrypt one file into MJKB V3 (default) or explicit V4.
     Encrypt(EncryptArgs),
-    /// Decrypt MJKB V1–V4 into an atomically published output file.
+    /// Decrypt MJKB V1âV4 into an atomically published output file.
     Decrypt(DecryptArgs),
     /// Read public container metadata without decrypting the file.
     Inspect(InspectArgs),
@@ -111,6 +111,11 @@ pub struct CliResult {
 
 impl CliResult {
     pub fn success(command: &str, message: impl Into<String>, data: serde_json::Value) -> Self {
-        Self { ok: true, command: command.to_string(), message: message.into(), data: Some(data) }
+        Self {
+            ok: true,
+            command: command.to_string(),
+            message: message.into(),
+            data: Some(data),
+        }
     }
 }
