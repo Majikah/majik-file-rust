@@ -27,7 +27,7 @@ Existing V1-V3 encryption and decryption functions remain available through `cry
 
 The Zstandard codec remains the existing `CompressionCodec` implementation. The registry wraps that contract; it does not replace the compressor.
 
-The V4 suite registry is descriptive and validates a reviewed set of primitive IDs. It does not by itself enable V4 writing or decryption. The public facade remains on V3 until the V4 recipient wrapping, authenticated stream reader/writer, and migration path are complete.
+The V4 suite registry validates a reviewed set of primitive IDs and resolves only the frozen initial suite. Container orchestration is implemented in `protocol/v4/container.rs`, and the explicit `MajikFileV4` facade enables bounded in-memory V4 operations. The Rust `MajikFile::create()` writer intentionally remains on V3; V4 is selected explicitly.
 
 
 ## MJKB V4 recipient key handling
@@ -87,7 +87,9 @@ is sent only to the caller's `MjkbV4StagingSink`; that sink is committed after
 all checks succeed and aborted on any failure. Implementations must keep staged
 bytes unpublished until `commit` atomically publishes them.
 
-These are low-level stream primitives. They do not yet compose recipient
-wrapping with metadata creation/parsing in a high-level V4 container API and
-do not activate V4 through the public MajikFile facade. V1–V3 behavior and the
-V3 creation default remain unchanged.
+The stream primitives are composed by the V4 container API, which handles
+recipient wrapping, deterministic-CBOR metadata, the fixed header, and mode-
+selected container operations. The public `MajikFileV4` facade exposes bounded
+in-memory operations; applications handling large files should use the stream
+container APIs and provide a transactional staging sink. V1–V3 behavior and
+the Rust V3 creation default remain unchanged.
