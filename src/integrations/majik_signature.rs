@@ -310,6 +310,19 @@ mod tests {
     use crate::core::types::{SignOptions, SignatureProvider};
     use crate::MajikFile;
 
+    // ML-DSA-87 is implemented by the no-heap-allocation fips204 crate.
+    // Its polynomial workspaces are stack-resident; give these integration
+    // tests an explicit stack instead of relying on the platform's small
+    // default test-thread stack (notably on Windows).
+    fn run_with_crypto_stack(test: impl FnOnce() + Send + 'static) {
+        let handle = std::thread::Builder::new()
+            .name("majik-signature-integration-test".to_owned())
+            .stack_size(16 * 1024 * 1024)
+            .spawn(test)
+            .expect("spawn Majik Signature test thread");
+        handle.join().unwrap_or_else(std::panic::resume_unwind);
+    }
+
     fn account() -> MajikKey {
         let mnemonic = MajikKey::generate_mnemonic(128, MnemonicLanguage::default())
             .expect("generate test mnemonic");
@@ -324,6 +337,7 @@ mod tests {
 
     #[test]
     fn v2_provider_signs_verifies_and_rejects_modified_bytes() {
+        run_with_crypto_stack(|| {
         let account = account();
         let provider = MajikSignatureProvider::new();
         let verifier = provider
@@ -361,10 +375,13 @@ mod tests {
             tampered,
             ::majik_signature::VerificationOutput::V2(result) if !result.valid
         ));
+    
+        });
     }
 
     #[test]
     fn v2_provider_supports_an_explicit_algorithm_and_hash_profile() {
+        run_with_crypto_stack(|| {
         let account = account();
         let provider = MajikSignatureProvider::new()
             .with_algorithms(vec!["classic:ed25519".to_owned()])
@@ -383,10 +400,13 @@ mod tests {
             verified,
             ::majik_signature::VerificationOutput::V2(result) if result.valid
         ));
+    
+        });
     }
 
     #[test]
     fn v1_records_remain_verifiable_with_explicit_legacy_trust() {
+        run_with_crypto_stack(|| {
         let account = account();
         let provider = MajikSignatureProvider::new();
         let verifier =
@@ -410,10 +430,13 @@ mod tests {
         let v2_verifier =
             MajikSignatureVerifier::v2_from_majik_key(&account).expect("build V2 verifier");
         assert!(provider.verify(bytes, &serialized, &v2_verifier).is_err());
+    
+        });
     }
 
     #[test]
     fn mjks_trailer_signing_and_verification_cover_each_mjkb_version() {
+        run_with_crypto_stack(|| {
         let account = account();
         let provider = MajikSignatureProvider::new();
         let verifier = provider
@@ -440,10 +463,13 @@ mod tests {
                 ::majik_signature::VerificationOutput::V2(result) if result.valid
             ));
         }
+    
+        });
     }
 
     #[test]
     fn rejects_nested_trailers_and_malformed_signature_records() {
+        run_with_crypto_stack(|| {
         let account = account();
         let provider = MajikSignatureProvider::new();
         let verifier = provider
@@ -455,5 +481,7 @@ mod tests {
         assert!(sign_mjkb_binary(&signed, &provider, &account, &SignOptions::default(),).is_err());
         assert!(provider.validate("not-base64").is_err());
         assert!(provider.verify(&binary, "not-base64", &verifier).is_err());
+    
+        });
     }
 }
