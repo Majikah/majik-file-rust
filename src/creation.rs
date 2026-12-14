@@ -10,9 +10,7 @@ use crate::core::crypto::constants::{
     MJKB_VERSION_V4,
 };
 use crate::core::error::{MajikFileError, Result};
-use crate::core::types::{
-    MajikFileCreateOptions, MajikFileEncryptionIdentity, MajikFileRecipient,
-};
+use crate::core::types::{MajikFileCreateOptions, MajikFileEncryptionIdentity};
 use crate::core::utils::{
     deduplicate_recipients, generate_uuid, infer_mime_type_from_filename, should_compress_mime,
 };
@@ -276,10 +274,8 @@ impl MajikFile {
         let record_id = file_options.id.unwrap_or_else(generate_uuid);
         let user_id = file_options.user_id;
 
-        let recipients = deduplicate_recipients(
-            &file_options.recipients,
-            &file_options.identity.fingerprint,
-        );
+        let recipients =
+            deduplicate_recipients(&file_options.recipients, &file_options.identity.fingerprint);
         if recipients.len() > MAX_GROUP_RECIPIENTS {
             return Err(MajikFileError::invalid_input(format!(
                 "MJKB V4 accepts at most {MAX_GROUP_RECIPIENTS} additional recipients"
