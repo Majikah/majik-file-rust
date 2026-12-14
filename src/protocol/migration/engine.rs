@@ -1082,8 +1082,8 @@ mod tests {
 
     fn identity(label: &str) -> TestIdentity {
         let keypair = generate_ml_kem_keypair();
-        let public_key = keypair.public_key;
-        let secret = keypair.secret_key;
+        let public_key = keypair.public_key.clone();
+        let secret = keypair.secret_key.clone();
         let fingerprint = sha256_base64(&public_key);
         TestIdentity {
             encryption: MajikFileEncryptionIdentity {
