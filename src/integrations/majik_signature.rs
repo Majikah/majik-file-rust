@@ -320,7 +320,9 @@ mod tests {
             .stack_size(16 * 1024 * 1024)
             .spawn(test)
             .expect("spawn Majik Signature test thread");
-        handle.join().unwrap_or_else(std::panic::resume_unwind);
+        if let Err(payload) = handle.join() {
+            std::panic::resume_unwind(payload);
+        }
     }
 
     fn account() -> MajikKey {
