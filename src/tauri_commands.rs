@@ -271,8 +271,12 @@ pub fn cmd_generate_ml_kem_keypair() -> KeypairResult {
 /// The default request format is V4. V4 metadata is returned as an application
 /// envelope and is not a legacy `MajikFileJson` database row.
 #[tauri::command]
+fn requested_encrypt_format(format_version: Option<u8>) -> u8 {
+    format_version.unwrap_or(MJKB_V4_FORMAT_VERSION)
+}
+
 pub fn cmd_encrypt_file(req: EncryptRequest) -> Result<EncryptResult, String> {
-    let format_version = req.format_version.unwrap_or(MJKB_V4_FORMAT_VERSION);
+    let format_version = requested_encrypt_format(req.format_version);
     let options = MajikFileCreateOptions {
         data: req.data,
         user_id: req.user_id,
@@ -1006,9 +1010,7 @@ pub async fn cmd_encrypt_file_streaming(
     let registration = RegisteredPathOperation::register(req.operation_id.as_deref())?;
     let context = registration.context();
     tauri::async_runtime::spawn_blocking(move || {
-        let format_version = req
-            .format_version
-            .unwrap_or(MJKB_V4_FORMAT_VERSION);
+        let format_version = requested_encrypt_format(req.format_version);
         let result = match format_version {
             crate::core::crypto::constants::MJKB_VERSION_STREAMING => {
                 if req.distribution_mode.is_some() {
@@ -1386,6 +1388,28 @@ mod tests {
         path
     }
 
+    #[test]
+    fn byte_buffer_command_defaults_to_v4_and_returns_application_metadata() {
+        let (identity, _) = test_identity("byte-buffer-v4");
+        let result = cmd_encrypt_file(EncryptRequest {
+            data: b"Tauri V4 default creation test".to_vec(),
+            user_id: "tauri-test-user".to_string(),
+            identity,
+            original_name: Some("tauri-test.txt".to_string()),
+            mime_type: Some("text/plain".to_string()),
+            recipients: Vec::new(),
+            compression_level: None,
+            bypass_size_limit: false,
+            format_version: None,
+        }).expect("byte-buffer command defaults to V4");
+
+        assert_eq!(result.mjkb_bytes.get(4), Some(&MJKB_V4_FORMAT_VERSION));
+        assert_eq!(result.metadata["formatVersion"].as_u64(), Some(4));
+        assert_eq!(result.metadata["userId"].as_str(), Some("tauri-test-user"));
+        assert!(result.metadata.get("recordId").is_some());
+        assert!(result.metadata.get("id").is_none());
+    }
+
     fn encrypt_request(
         input_path: PathBuf,
         output_path: PathBuf,
@@ -1435,7 +1459,7 @@ mod tests {
     }
 
     #[test]
-    fn old_frontend_encrypt_payload_defaults_to_v3() {
+    fn old_frontend_encrypt_payload_uses_v4_when_format_is_omitted() {
         let value = serde_json::json!({
             "inputPath": "input.bin",
             "outputPath": "output.mjkb",
@@ -1448,12 +1472,14 @@ mod tests {
         let request: StreamingEncryptRequest =
             serde_json::from_value(value).expect("legacy request remains deserializable");
         assert_eq!(request.format_version, None);
+        assert_eq!(requested_encrypt_format(request.format_version), MJKB_V4_FORMAT_VERSION);
+        assert_eq!(requested_encrypt_format(Some(3)), crate::core::crypto::constants::MJKB_VERSION_STREAMING);
         assert_eq!(request.distribution_mode, None);
         assert_eq!(request.operation_id, None);
     }
 
     #[test]
-    fn omitted_format_version_preserves_v3_path_encryption_and_decryption() {
+    fn explicit_v3_compatibility_path_roundtrips() {
         let workspace = test_workspace();
         let input_path = workspace.join("source-v3.bin");
         let source = vec![0x62u8; 128 * 1024 + 13];
@@ -1477,7 +1503,7 @@ mod tests {
             operation_id: None,
             distribution_mode: None,
         };
-        let encrypted = encrypt_v3_path(request).expect("default V3 encryption succeeds");
+        let encrypted = encrypt_v3_path(request).expect("explicit V3 compatibility encryption succeeds");
         assert_eq!(encrypted["isGroup"], false);
         assert_eq!(
             fs::read(&output_path).unwrap()[4],

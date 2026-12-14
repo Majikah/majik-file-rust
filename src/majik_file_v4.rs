@@ -41,10 +41,11 @@ pub struct MajikFileV4DecryptedFile {
 
 /// High-level, version-specific V4 API.
 ///
-/// `MajikFile::create()` continues to write V3 for Rust compatibility. Use
-/// this facade when an application explicitly opts into V4. Its in-memory
-/// methods enforce the existing 100 MiB default file limit; callers handling
-/// larger content should use the streaming container functions instead.
+/// `MajikFile::create()` uses this facade to produce V4 by default. These
+/// methods collect the encrypted container or plaintext in memory and use a
+/// 100 MiB default ceiling. A caller may supply a deliberate larger
+/// `options.stream.max_bytes` limit; applications handling large files should
+/// prefer the bounded-memory streaming container functions.
 pub struct MajikFileV4;
 
 impl MajikFileV4 {

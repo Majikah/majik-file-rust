@@ -227,8 +227,8 @@ fn legacy_create_v2_preserves_binary_header_layout() {
 }
 
 #[test]
-fn create_defaults_to_v3_and_keeps_v2_available_explicitly() {
-    let id = test_identity("default-v3");
+fn explicit_v3_creation_and_v2_compatibility_remain_available() {
+    let id = test_identity("explicit-v3");
     let file = MajikFile::create_v3(opts(TEXT, &id)).unwrap();
     let binary = file.to_mjkb().unwrap();
     assert_eq!(binary[4], MJKB_VERSION_STREAMING);
@@ -241,7 +241,7 @@ fn create_defaults_to_v3_and_keeps_v2_available_explicitly() {
             assert!(payload.z);
             assert!(payload.ca.is_none());
         }
-        _ => panic!("MajikFile::create must write an MJKB v3 single-recipient payload"),
+        _ => panic!("MajikFile::create_v3 must write an MJKB v3 single-recipient payload"),
     }
     assert_eq!(file.decrypt_binary(&id, None).unwrap(), TEXT);
 
