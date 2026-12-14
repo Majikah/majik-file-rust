@@ -38,7 +38,7 @@ use super::io::{
 };
 use super::key::{load_key_file, to_decryption_identity, to_encryption_identity, to_recipient};
 use super::types::{
-    CliResult, DecryptArgs, Distribution, EncryptArgs, InspectSummary, OutputFormat, ValidateArgs,
+    CliResult, DecryptArgs, Distribution, EncryptArgs, OutputFormat, ValidateArgs,
 };
 
 const MJKB_MAGIC: &[u8; 4] = b"MJKB";
@@ -60,18 +60,6 @@ struct ContainerInfo {
 }
 
 impl ContainerInfo {
-    fn summary(&self, total_size: u64) -> InspectSummary {
-        InspectSummary {
-            version: self.version,
-            distribution: self.distribution.clone(),
-            name: self.name.clone(),
-            mime_type: self.mime_type.clone(),
-            original_size: self.original_size,
-            encrypted_size: total_size,
-            signature_attached: self.signature_attached,
-        }
-    }
-
     fn to_json(&self, total_size: u64) -> serde_json::Value {
         serde_json::json!({
             "version": self.version,
@@ -450,7 +438,6 @@ pub fn run_encrypt(args: &EncryptArgs) -> CliOutcome<CliResult> {
 
 pub fn run_decrypt(args: &DecryptArgs) -> CliOutcome<CliResult> {
     let mut file = open_readonly(&args.input)?;
-    let total_size = file.metadata()?.len();
     let (body_len, signature_attached) = mjkb_body_len(&mut file)?;
     let info = inspect_path(&args.input)?;
     let output_path = args.output.clone().unwrap_or_else(|| default_decrypted_path(&args.input));
@@ -472,7 +459,7 @@ pub fn run_decrypt(args: &DecryptArgs) -> CliOutcome<CliResult> {
                 plaintext.as_mut_slice().fill(0);
                 return Err(CliError::operation(format!("Unable to write plaintext output: {error}")));
             }
-            plaintext.zeroize();
+            plaintext.as_mut_slice().fill(0);
             output.flush()?;
             output.commit()?;
             Ok(CliResult::success("decrypt", format!("Decrypted and wrote MJKB V{} plaintext.", info.version), serde_json::json!({
@@ -603,7 +590,7 @@ pub fn run_validate(args: &ValidateArgs) -> CliOutcome<CliResult> {
                     .map_err(|error| CliError::operation(error.to_string()))?
             );
             let bytes = plaintext.len();
-            plaintext.zeroize();
+            plaintext.as_mut_slice().fill(0);
             Ok(CliResult::success("validate", "Legacy MJKB decryption authenticated successfully.", serde_json::json!({
                 "authenticated": true,
                 "formatVersion": info.version,
