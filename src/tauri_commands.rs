@@ -1073,7 +1073,7 @@ impl MjkbV4StagingSink for FilePathV4StagingSink {
                 Some(Box::new(error)),
             )
         })?;
-        writer.get_ref().get_ref().sync_all().map_err(|error| {
+        writer.get_ref().inner.sync_all().map_err(|error| {
             MajikFileError::decryption_failed(
                 "Unable to sync quarantined MJKB V4 plaintext",
                 Some(Box::new(error)),
@@ -1086,7 +1086,7 @@ impl MjkbV4StagingSink for FilePathV4StagingSink {
     fn abort(&mut self, _reason: &crate::core::error::MajikFileError) {
         if let Some(writer) = self.writer.as_mut() {
             let _ = writer.flush();
-            let _ = writer.get_ref().get_ref().set_len(0);
+            let _ = writer.get_ref().inner.set_len(0);
         }
         self.aborted = true;
         self.committed = false;
