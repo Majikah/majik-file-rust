@@ -1255,9 +1255,8 @@ mod tests {
         .into_iter()
         .enumerate()
         {
-            let encrypted_path = PathBuf::from(
-                outputs[index]["outputPath"].as_str().expect("output path"),
-            );
+            let encrypted_path =
+                PathBuf::from(outputs[index]["outputPath"].as_str().expect("output path"));
             let plaintext_path = workspace.join(format!("recipient-{index}.bin"));
             decrypt_file_path(decrypt_request(
                 encrypted_path,
