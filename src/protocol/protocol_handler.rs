@@ -39,7 +39,10 @@ pub struct ProtocolDecryptResult {
 /// One parser/decryptor for one explicitly declared legacy MJKB version.
 /// Handlers must never retry another protocol when parsing or decryption fails.
 pub trait ProtocolHandler: Sync {
+    /// Return the MJKB wire version handled by this implementation.
     fn version(&self) -> MjkbProtocolVersion;
+    /// Parse and validate the format-specific container structure without decrypting it.
     fn parse(&self, binary: &[u8]) -> Result<DecodedMjkb>;
+    /// Decrypt the parsed container using the caller-supplied recipient identity and policy.
     fn decrypt(&self, context: ProtocolDecryptContext<'_, '_>) -> Result<ProtocolDecryptResult>;
 }
