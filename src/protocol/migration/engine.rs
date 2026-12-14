@@ -811,6 +811,8 @@ fn migrate_v3<R: Read + Seek + Send, S: MigrationSink>(
     max_zstd_window_bytes: u64,
 ) -> Result<MigrationResult> {
     let source_metadata = inspect_v3_metadata(source, envelope.container_len)?;
+    let expected_source_name = source_metadata.original_name.clone();
+    let expected_source_mime_type = source_metadata.mime_type.clone();
     let declared_original_size =
         inspect_v3_manifest(source, envelope.container_len, max_bytes)?;
     source
@@ -898,7 +900,9 @@ fn migrate_v3<R: Read + Seek + Send, S: MigrationSink>(
             }
         })?;
 
-    if decrypted.original_bytes != declared_original_size
+    if decrypted.original_name != expected_source_name
+        || decrypted.mime_type != expected_source_mime_type
+        || decrypted.original_bytes != declared_original_size
         || decrypted.file_hash != hex::encode(target.stream.content_digest)
     {
         return Err(MajikFileError::decryption_failed(
