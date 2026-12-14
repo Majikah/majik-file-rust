@@ -84,10 +84,10 @@ const operation = invoke("cmd_encrypt_file_streaming", {
   },
 });
 
-// Call this from the user's Cancel action while the operation is pending.
-const signalled = await invoke<boolean>("cmd_cancel_file_operation", {
-  operationId,
-});
+// Invoke this handler from the user's Cancel action while the operation is pending.
+async function cancelCurrentOperation() {
+  return invoke<boolean>("cmd_cancel_file_operation", { operationId });
+}
 
 const result = await operation;
 ```
