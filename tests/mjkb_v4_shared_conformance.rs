@@ -25,8 +25,8 @@ use majik_file::core::error::{MajikFileError, Result};
 use majik_file::protocol::v4::{
     decode_mjkb_v4_record, decrypt_mjkb_v4_container_stream, encode_mjkb_v4_record_header,
     parse_mjkb_v4_header, parse_mjkb_v4_metadata, parse_mjkb_v4_record_header,
-    MjkbV4DecryptOptions, MjkbV4RecordHeader, MjkbV4RecordSequenceValidator,
-    MjkbV4RecordType, MjkbV4StagingSink,
+    MjkbV4DecryptOptions, MjkbV4RecordHeader, MjkbV4RecordSequenceValidator, MjkbV4RecordType,
+    MjkbV4StagingSink,
 };
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -623,9 +623,9 @@ fn rejects_shared_invalid_record_sequences() {
     assert!(short_non_final.accept(&second).is_err());
 
     let mut manifest_mismatch = MjkbV4RecordSequenceValidator::default();
-    let mismatch_header = parse_mjkb_v4_record_header(
-        &hex_bytes(&negative["recordSequences"]["manifestCounterMismatchHex"]),
-    )
+    let mismatch_header = parse_mjkb_v4_record_header(&hex_bytes(
+        &negative["recordSequences"]["manifestCounterMismatchHex"],
+    ))
     .unwrap();
     assert!(manifest_mismatch.accept(&mismatch_header).is_err());
 
@@ -644,4 +644,3 @@ fn rejects_shared_invalid_record_sequences() {
         );
     }
 }
-
