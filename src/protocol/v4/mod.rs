@@ -1,9 +1,16 @@
+/// High-level shared and per-recipient V4 container operations.
 pub mod container;
+/// Fixed V4 header and deterministic-CBOR metadata serialization.
 pub mod header;
+/// Authenticated V4 final stream manifest.
 pub mod manifest;
+/// Recipient KEM encapsulation, CEK wrapping, and key lifecycle.
 pub mod recipient_key_handler;
+/// V4 record headers, framing, and sequence validation.
 pub mod record_framing;
+/// Authenticated V4 chunk-stream readers and writers.
 pub mod stream;
+/// Incremental Zstandard frame validation and resource tracking.
 pub mod zstd_frame_tracker;
 
 pub use crate::core::cbor::deterministic_cbor::{

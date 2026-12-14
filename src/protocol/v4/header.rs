@@ -6,11 +6,15 @@ use crate::core::cbor::mjkb_v4_payload::{
 use crate::core::crypto::transcripts::mjkb_v4::compute_mjkb_v4_metadata_digest;
 use crate::core::error::{MajikFileError, Result};
 
+/// Four-byte magic prefix identifying an MJKB container.
 pub const MJKB_V4_MAGIC: [u8; 4] = *b"MJKB";
+/// Fixed MJKB V4 header length in bytes.
 pub const MJKB_V4_HEADER_BYTES: usize = 21;
+/// V4 stream nonce-base length in bytes.
 pub const MJKB_V4_NONCE_BYTES: usize = 12;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Parsed fixed-header fields required to read V4 metadata and stream records.
 pub struct MjkbV4Header {
     pub format_version: u8,
     pub nonce_base: [u8; MJKB_V4_NONCE_BYTES],
@@ -18,6 +22,7 @@ pub struct MjkbV4Header {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Canonical V4 CBOR metadata bytes together with the associated header fields.
 pub struct MjkbV4EncodedMetadata {
     pub header: MjkbV4Header,
     pub header_bytes: Vec<u8>,
@@ -27,6 +32,7 @@ pub struct MjkbV4EncodedMetadata {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Validated V4 header and deterministic-CBOR payload.
 pub struct MjkbV4ParsedMetadata {
     pub encoded: MjkbV4EncodedMetadata,
     pub payload: MjkbV4Payload,
@@ -45,6 +51,7 @@ fn validate_payload_length(length: usize) -> Result<u32> {
     u32::try_from(length).map_err(|_| format_error("CBOR payload length exceeds u32"))
 }
 
+/// Encode the fixed V4 header with the nonce base and metadata payload length.
 pub fn encode_mjkb_v4_header(nonce_base: &[u8], payload_length: usize) -> Result<Vec<u8>> {
     if nonce_base.len() != MJKB_V4_NONCE_BYTES {
         return Err(MajikFileError::invalid_input(
@@ -60,6 +67,7 @@ pub fn encode_mjkb_v4_header(nonce_base: &[u8], payload_length: usize) -> Result
     Ok(header)
 }
 
+/// Parse and validate the fixed V4 header.
 pub fn parse_mjkb_v4_header(bytes: &[u8]) -> Result<MjkbV4Header> {
     if bytes.len() != MJKB_V4_HEADER_BYTES {
         return Err(format_error("header must be exactly 21 bytes"));
@@ -83,6 +91,7 @@ pub fn parse_mjkb_v4_header(bytes: &[u8]) -> Result<MjkbV4Header> {
     })
 }
 
+/// Validate and encode a V4 metadata payload into canonical deterministic CBOR.
 pub fn encode_mjkb_v4_metadata(
     nonce_base: &[u8],
     payload: &MjkbV4Payload,
@@ -103,6 +112,7 @@ pub fn encode_mjkb_v4_metadata(
     })
 }
 
+/// Parse deterministic-CBOR metadata and validate its binding to the fixed V4 header.
 pub fn parse_mjkb_v4_metadata(
     header_bytes: &[u8],
     payload_bytes: &[u8],
