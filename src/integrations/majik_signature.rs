@@ -11,8 +11,8 @@ use serde_json::Value;
 
 use ::majik_signature::{
     ExpectedSignerInput, ExpectedSignerV2, HashAlgorithmId, MajikSignature,
-    MajikSignatureRecordInput, MajikSignatureV1Record, MajikSignerPublicKeys,
-    SignOptionsV2, VerificationOutput, MAX_SIGNATURE_RECORD_JSON_BYTES,
+    MajikSignatureRecordInput, MajikSignatureV1Record, MajikSignerPublicKeys, SignOptionsV2,
+    VerificationOutput, MAX_SIGNATURE_RECORD_JSON_BYTES,
 };
 
 use crate::core::error::{MajikFileError, Result};
@@ -161,12 +161,7 @@ impl SignatureProvider for MajikSignatureProvider {
     type Verification = VerificationOutput;
 
     /// Sign the exact supplied bytes using the current V2 protocol.
-    fn sign(
-        &self,
-        data: &[u8],
-        key: &Self::SigningKey,
-        options: &SignOptions,
-    ) -> Result<String> {
+    fn sign(&self, data: &[u8], key: &Self::SigningKey, options: &SignOptions) -> Result<String> {
         let signature_options = SignOptionsV2 {
             algorithms: self.algorithms.clone(),
             hash_algorithm: self.hash_algorithm,
@@ -296,9 +291,9 @@ pub fn sign_mjkb_binary<P: SignatureProvider>(
         .ok_or_else(|| MajikFileError::invalid_input("Signed MJKB artifact length overflow"))?;
 
     let mut signed = Vec::new();
-    signed.try_reserve_exact(total_len).map_err(|error| {
-        signature_error("Unable to allocate signed MJKB artifact", error)
-    })?;
+    signed
+        .try_reserve_exact(total_len)
+        .map_err(|error| signature_error("Unable to allocate signed MJKB artifact", error))?;
     signed.extend_from_slice(binary);
     signed.extend_from_slice(&signature_bytes);
     signed.extend_from_slice(&signature_len.to_be_bytes());
@@ -394,13 +389,15 @@ mod tests {
     fn v1_records_remain_verifiable_with_explicit_legacy_trust() {
         let account = account();
         let provider = MajikSignatureProvider::new();
-        let verifier = MajikSignatureVerifier::v1_from_majik_key(&account)
-            .expect("build V1 verifier");
+        let verifier =
+            MajikSignatureVerifier::v1_from_majik_key(&account).expect("build V1 verifier");
         let bytes = b"legacy signed MJKB bytes";
         let legacy = ::majik_signature::MajikSignature::sign_v1(bytes, &account, None)
             .expect("create V1 record");
         let value = serde_json::to_value(legacy.to_json()).expect("serialize V1 JSON");
-        let serialized = provider.from_json(&value).expect("provider accepts V1 JSON");
+        let serialized = provider
+            .from_json(&value)
+            .expect("provider accepts V1 JSON");
 
         let verified = provider
             .verify(bytes, &serialized, &verifier)
@@ -410,8 +407,8 @@ mod tests {
             ::majik_signature::VerificationOutput::V1(result) if result.valid
         ));
 
-        let v2_verifier = MajikSignatureVerifier::v2_from_majik_key(&account)
-            .expect("build V2 verifier");
+        let v2_verifier =
+            MajikSignatureVerifier::v2_from_majik_key(&account).expect("build V2 verifier");
         assert!(provider.verify(bytes, &serialized, &v2_verifier).is_err());
     }
 
@@ -430,13 +427,8 @@ mod tests {
             binary.push(version);
             binary.extend_from_slice(b"test container bytes");
 
-            let signed = sign_mjkb_binary(
-                &binary,
-                &provider,
-                &account,
-                &SignOptions::default(),
-            )
-            .expect("sign bare MJKB bytes");
+            let signed = sign_mjkb_binary(&binary, &provider, &account, &SignOptions::default())
+                .expect("sign bare MJKB bytes");
 
             assert!(MajikFile::has_mjks_trailer(&signed));
             assert_eq!(MajikFile::strip_mjks_trailer(&signed), binary);
@@ -458,20 +450,9 @@ mod tests {
             .verifier_from_majik_key(&account)
             .expect("build V2 verifier");
         let binary = b"MJKB\x04payload".to_vec();
-        let signed = sign_mjkb_binary(
-            &binary,
-            &provider,
-            &account,
-            &SignOptions::default(),
-        )
-        .expect("sign");
-        assert!(sign_mjkb_binary(
-            &signed,
-            &provider,
-            &account,
-            &SignOptions::default(),
-        )
-        .is_err());
+        let signed =
+            sign_mjkb_binary(&binary, &provider, &account, &SignOptions::default()).expect("sign");
+        assert!(sign_mjkb_binary(&signed, &provider, &account, &SignOptions::default(),).is_err());
         assert!(provider.validate("not-base64").is_err());
         assert!(provider.verify(&binary, "not-base64", &verifier).is_err());
     }
