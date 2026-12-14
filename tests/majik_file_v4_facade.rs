@@ -173,6 +173,6 @@ fn v4_in_memory_decrypt_respects_explicit_plaintext_limit() {
 
     assert_eq!(
         error.code,
-        majik_file::core::error::MajikFileErrorCode::InvalidInput
+        majik_file::core::error::MajikFileErrorCode::FormatError
     );
 }
