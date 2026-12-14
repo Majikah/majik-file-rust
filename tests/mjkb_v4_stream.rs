@@ -486,8 +486,7 @@ fn rejects_tampered_fixed_header_nonce_and_malformed_cbor_metadata() {
     assert_stream_rejected_without_commit(&stream, prepared.content_key());
     prepared.destroy();
 
-    let (mut stream, mut prepared, _) =
-        encrypted_stream_for_adversarial_test(&plaintext, false);
+    let (mut stream, mut prepared, _) = encrypted_stream_for_adversarial_test(&plaintext, false);
     // The fixed header is 21 bytes; the payload must begin with a CBOR map.
     stream[majik_file::protocol::v4::MJKB_V4_HEADER_BYTES] = 0x00;
     assert_stream_rejected_without_commit(&stream, prepared.content_key());
@@ -530,8 +529,7 @@ fn enforces_compression_expansion_ratio_transactionally() {
 fn rejects_tampered_final_manifest_without_committing_plaintext() {
     let plaintext =
         b"authenticate the final manifest before publishing staged plaintext".repeat(64);
-    let (mut stream, mut prepared, _) =
-        encrypted_stream_for_adversarial_test(&plaintext, false);
+    let (mut stream, mut prepared, _) = encrypted_stream_for_adversarial_test(&plaintext, false);
     let last = stream.len() - 1;
     stream[last] ^= 0x80;
 
