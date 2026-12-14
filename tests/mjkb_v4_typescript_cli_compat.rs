@@ -129,11 +129,19 @@ fn run_cross_language_case(
     };
     let source_path = working_directory.join(format!("shared-source-{suffix}.bin"));
     let ts_container_path = working_directory.join(format!("typescript-shared-{suffix}.mjkb"));
-    let owner_rust_plaintext = working_directory.join(format!("rust-owner-verified-shared-{suffix}.bin"));
-    let participant_rust_plaintext = working_directory.join(format!("rust-participant-verified-shared-{suffix}.bin"));
+    let owner_rust_plaintext = working_directory.join(format!(
+        "rust-owner-verified-shared-{suffix}.bin"
+    ));
+    let participant_rust_plaintext = working_directory.join(format!(
+        "rust-participant-verified-shared-{suffix}.bin"
+    ));
     let rust_container_path = working_directory.join(format!("rust-shared-{suffix}.mjkb"));
-    let owner_ts_plaintext = working_directory.join(format!("typescript-owner-shared-{suffix}.bin"));
-    let participant_ts_plaintext = working_directory.join(format!("typescript-participant-shared-{suffix}.bin"));
+    let owner_ts_plaintext = working_directory.join(format!(
+        "typescript-owner-shared-{suffix}.bin"
+    ));
+    let participant_ts_plaintext = working_directory.join(format!(
+        "typescript-participant-shared-{suffix}.bin"
+    ));
 
     fs::write(&source_path, plaintext).expect("write plaintext interoperability fixture");
 
@@ -216,6 +224,7 @@ fn run_cross_language_case(
     .expect("Rust must create a complete V4 container");
     drop(rust_container);
     assert_eq!(rust_result.stream.original_bytes, plaintext.len() as u64);
+    assert_eq!(rust_result.metadata.payload.recipients.len(), 2);
 
     decrypt_rust_container_with_typescript_cli(
         cli,
@@ -236,7 +245,7 @@ fn run_cross_language_case(
 }
 
 #[test]
-#[ignore = "requires the TypeScript CLI build and Majik Key fixture from the interop CI job"]
+#[ignore = "requires the TypeScript CLI build and two Majik Key fixtures from the interop CI job"]
 fn typescript_cli_and_rust_decrypt_each_others_multi_recipient_v4_shared_containers() {
     let cli = required_env("MAJIK_FILE_TS_CLI");
     let owner_key_file = required_env("MAJIK_FILE_TS_KEY");
