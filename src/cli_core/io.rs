@@ -16,6 +16,8 @@ use crate::protocol::v4::MjkbV4StagingSink;
 use super::errors::{CliError, CliOutcome};
 
 pub const MAX_SIGNATURE_TRAILER_BYTES: u64 = 16 * 1024 * 1024;
+pub const MAX_LEGACY_BUFFER_BYTES: u64 = 256 * 1024 * 1024;
+pub const MAX_METADATA_BYTES: usize = 1024 * 1024;
 
 /// Resolve a CLI path relative to the current working directory.
 pub fn resolve_cli_path(path: &Path) -> PathBuf {
