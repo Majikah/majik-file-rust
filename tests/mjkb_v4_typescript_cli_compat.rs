@@ -591,6 +591,7 @@ fn native_cli_migrates_v3_to_v4_with_atomic_output_and_json_provenance() {
     )
     .expect("create authenticated MJKB V3 source");
     drop(source_container);
+    drop(source);
 
     let cli = env!("CARGO_BIN_EXE_mjkb");
     let default_output = working_directory.join("legacy-source.v4.mjkb");
@@ -722,16 +723,17 @@ fn native_cli_migrates_v3_to_v4_with_atomic_output_and_json_provenance() {
         .read_to_end(&mut v4_bytes)
         .expect("read migrated V4 output");
 
-    for (identity, expected_owner) in [(&owner, false), (&participant, true)] {
+    for identity in [&owner, &participant] {
         let decrypted = MajikFileV4::decrypt(
             &v4_bytes,
             MajikFileDecryptIdentity::from(identity),
         )
         .expect("both the new owner and source recipient can decrypt migrated V4");
         assert_eq!(decrypted.bytes, plaintext);
-        assert_eq!(decrypted.result.metadata.payload.mode,
-            majik_file::core::cbor::mjkb_v4_payload::MjkbV4DistributionMode::Shared);
-        let _ = expected_owner;
+        assert_eq!(
+            decrypted.result.metadata.payload.mode,
+            majik_file::core::cbor::mjkb_v4_payload::MjkbV4DistributionMode::Shared
+        );
     }
 
     // Never permit the destination path to alias the source.
