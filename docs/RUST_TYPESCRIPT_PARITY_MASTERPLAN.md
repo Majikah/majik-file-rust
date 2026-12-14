@@ -15,7 +15,7 @@ The remaining work is primarily at the public SDK, migration, signing, key-integ
 - The Rust CLI defaults to V3 and allows V4 through --format v4.
 - V4 encryption and decryption are available through MajikFileV4 and the lower-level streaming container functions.
 - Rust uses the SignatureProvider abstraction; the TypeScript SDK exposes a concrete Majik Signature integration.
-- The transactional V1–V3 to V4 migration engine is implemented in PR #25; the CLI migrate command remains a separate follow-up workstream.
+- The transactional V1–V3 to V4 migration engine is merged (PR #25). The native CLI migrate workflow is implemented in the current CLI parity workstream.
 
 ## Goals
 
@@ -106,7 +106,7 @@ Acceptance checklist:
 
 ### 4. V1–V3 to V4 migration engine
 
-Current gap: Rust has MigrationSink and MigrationProvenance contracts, but no complete public migration operation or CLI migrate command.
+The public transactional migration engine is implemented and merged in PR #25. The acceptance criteria below record the engine behavior separately from the native CLI command.
 
 Implementation requirements:
 
@@ -121,35 +121,37 @@ Implementation requirements:
 
 Acceptance checklist:
 
-- [ ] V1 to V4 migration round-trip is tested.
-- [ ] V2 to V4 migration round-trip is tested.
-- [ ] V3 to V4 migration uses the streaming path and is tested with multi-chunk inputs.
-- [ ] Source authentication failure never commits destination output.
-- [ ] Destination finalization failure aborts staged output.
-- [ ] Provenance digests match independently computed values.
-- [ ] Existing source signatures are preserved only as explicitly unverified source provenance, never as destination signatures.
-- [ ] Resource-limit and interrupted-I/O tests cover failure cleanup.
+- [x] V1 to V4 migration round-trip is tested.
+- [x] V2 to V4 migration round-trip is tested.
+- [x] V3 to V4 migration uses the streaming path and is tested with multi-chunk inputs.
+- [x] Source authentication failure never commits destination output.
+- [x] Destination finalization failure aborts staged output.
+- [x] Provenance digests match independently computed values.
+- [x] Existing source signatures are preserved only as explicitly unverified source provenance, never as destination signatures.
+- [x] Resource-limit, cancellation and partial-I/O tests cover failure cleanup.
 
 ### 5. CLI parity
 
-Current gap: the Rust CLI has encrypt, decrypt, inspect, validate, and algorithms commands. The TypeScript CLI also has migrate. Rust currently defaults to V3 while TypeScript's creation path defaults to V4.
+The native CLI now adds `migrate` while preserving the existing V3 encryption default. The command calls the merged library migration engine; it does not duplicate protocol logic.
 
 Implementation requirements:
 
-- Add a migrate command backed by the library migration API; the CLI must not duplicate protocol logic.
-- Provide an explicit target format option and sensible output-path/overwrite behavior.
-- Surface source and target versions plus migration provenance in machine-readable JSON output.
-- Preserve current V3 defaults within the 1.x compatibility line until the release policy explicitly changes.
-- Once the version-aware facade is stable, align documentation and examples so users understand default differences and explicit V4 selection.
+- Implement `mjkb migrate` on the public library migration API; the CLI must not duplicate protocol logic.
+- Use an explicit `--target-format v4` selector, `--source-key` for source decryption, optional `--target-key` for the new V4 owner, and repeatable `--recipient` options.
+- Default the V4 owner to the source account when `--target-key` is omitted.
+- Write to a distinct output path, defaulting `legacy.mjkb` to `legacy.v4.mjkb`; refuse in-place migration and require `--overwrite` to replace an existing destination.
+- Adapt the CLI's sibling temporary-file output to `MigrationSink` so no V4 artifact is published before source authentication and destination finalization succeed.
+- Surface source/target versions, byte/chunk counts, all provenance digests, source metadata-integrity status, and source-signature verification/scope in JSON output.
+- Preserve current V3 encryption defaults within the 1.x compatibility line.
 - Keep passphrase handling, temporary-file permissions, atomic publication, and exit-code semantics consistent with existing CLI security rules.
 
 Acceptance checklist:
 
-- [ ] CLI migrate supports V1, V2, and V3 sources to V4.
-- [ ] Migration output is atomically published only on success.
-- [ ] Existing encrypt/decrypt/inspect/validate/algorithms commands remain compatible.
-- [ ] JSON output includes version and provenance fields.
-- [ ] CLI integration tests cover success, invalid input, wrong key, overwrite, and failed output publication.
+- [x] CLI migrate supports V1, V2, and V3 sources to V4.
+- [x] Migration output is atomically published only on success.
+- [x] Existing encrypt/decrypt/inspect/validate/algorithms commands remain compatible.
+- [x] JSON output includes source/target versions and provenance fields.
+- [x] CLI integration tests cover V1/V2/V3 success, invalid V4 input, wrong key, overwrite refusal, tampered-source cleanup and in-place output refusal.
 
 ### 6. Tauri V4 path-based streaming
 
@@ -198,8 +200,8 @@ Acceptance checklist:
 1. Version-aware creation facade and metadata/result model. (merged)
 2. Majik Key identity and recipient conversion helpers. (merged)
 3. First-party Majik Signature adapter and V4 signing coverage. (merged)
-4. Transactional V1–V3 to V4 migration engine. (this PR)
-5. CLI migrate command and CLI parity.
+4. Transactional V1–V3 to V4 migration engine. (merged)
+5. CLI migrate command and CLI parity. (this PR)
 6. Tauri V4 path-based streaming encryption/decryption.
 7. Final parity matrix, interoperability coverage, and release documentation.
 
@@ -217,5 +219,5 @@ Each PR should remain independently reviewable, include focused tests, and updat
 
 ## Current implementation status
 
-The version-aware creation facade, Majik Key identity adapters, and first-party Majik Signature provider are merged. The transactional V1–V3 to V4 migration API is implemented in PR #25 and remains pending full CI validation. The CLI migrate command is the next major workstream.
+The version-aware creation facade, Majik Key identity adapters, and first-party Majik Signature provider are merged. The transactional V1–V3 to V4 migration API is merged in PR #25. The native `mjkb migrate` command is implemented in the current CLI parity workstream; its CI validation is pending.
 
