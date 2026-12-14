@@ -32,6 +32,13 @@ mjkb --help
 
 The MJKB format version and JSON record schema version are separate axes. A v2 binary may be stored alongside a legacy schema-v0 JSON record.
 
+## MJKB V4 conformance corpus
+
+The shared TypeScript/Rust known-answer corpus is maintained in the TypeScript repository at [test/fixtures/mjkb-v4/conformance-vectors.json](https://github.com/Majikah/majik-file/blob/main/test/fixtures/mjkb-v4/conformance-vectors.json) and vendored byte-for-byte in this repository at `tests/fixtures/mjkb-v4/conformance-vectors.json`. The Rust test `mjkb_v4_shared_conformance` reads that JSON file directly; when the canonical fixture changes, update the vendored copy from the same commit and verify both files have an identical Git blob SHA.
+
+The fixture is generated conformance material, not a historical file artifact. Its synthetic ML-KEM patterns are not valid KEM public keys or encapsulations. It does not replace provenance-backed V1/V2/V3 compatibility files or an independent cryptographic review.
+
+
 ## How encryption works
 
 1. Hash the original plaintext with SHA-256 for stable deduplication.
