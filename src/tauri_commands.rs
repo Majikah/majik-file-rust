@@ -508,6 +508,9 @@ impl Drop for RegisteredPathOperation {
     }
 }
 
+/// Cooperatively cancel an active path-based encrypt/decrypt operation.
+/// Returns true when an active operation was signalled, or false if the ID
+/// does not identify a currently registered operation.
 #[tauri::command]
 pub fn cmd_cancel_file_operation(operation_id: String) -> Result<bool, String> {
     validate_operation_id(&operation_id)?;
