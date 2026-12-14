@@ -111,6 +111,57 @@ These helpers use the account's X25519 address/fingerprint for identity and
 its registered ML-KEM-768 key for encryption. They reject accounts without
 ML-KEM-768 material. They do not accept other KEM algorithms as substitutes.
 
+## Majik Signature integration
+
+The crate provides a first-party provider for the Rust Majik Signature SDK.
+New signatures use the V2 protocol and default Ed25519 + ML-DSA-87 profile;
+V1 records remain verifiable when the caller explicitly supplies V1 trust
+material.
+
+```rust
+use majik_file::{
+    MajikFile, MajikSignatureProvider, MajikSignatureVerifier, SignOptions,
+    sign_mjkb_binary,
+};
+
+// Use an independently trusted Majik Key account for signer verification.
+let provider = MajikSignatureProvider::new();
+let verifier = provider.verifier_from_majik_key(&trusted_signer)?;
+
+// For a V4 result, sign the exact bare encrypted container bytes and attach
+// an MJKS trailer. The signature does not imply plaintext authenticity.
+let signed_binary = sign_mjkb_binary(
+    &encrypted_v4.binary,
+    &provider,
+    &signing_key,
+    &SignOptions::default(),
+)?;
+let verification = MajikFile::verify_signed_mjkb(
+    &signed_binary,
+    &provider,
+    &verifier,
+)?;
+```
+
+The same provider implements the existing `SignatureProvider` trait, so
+legacy `MajikFile::sign()`, `verify()`, and `to_signed_mjkb()` workflows
+continue to use the generic abstraction. Applications can select another
+registered V2 algorithm profile or hash through
+`MajikSignatureProvider::with_algorithms()` and
+`with_hash_algorithm()`.
+
+For legacy V1 records, build explicit V1 trust with
+`MajikSignatureVerifier::v1_from_majik_key()`. A V1 record paired with a V2
+verifier (or the reverse) is rejected. Public keys embedded in a signature
+record are never treated as trusted merely because they are present.
+
+`sign_mjkb_binary()` accepts a bare MJKB container, rejects an existing
+MJKS trailer rather than nesting trailers, signs the exact container bytes,
+and appends a JSON signature trailer. Structural signature parsing and
+metadata inspection do not perform cryptographic verification; use
+`verify()` or `MajikFile::verify_signed_mjkb()` with independently trusted
+keys.
+
 ## MJKB V4 conformance corpus
 
 The canonical TypeScript/Rust conformance corpus is fixture version **2**, maintained at [test/fixtures/mjkb-v4/conformance-vectors.json](https://github.com/Majikah/majik-file/blob/main/test/fixtures/mjkb-v4/conformance-vectors.json) and vendored byte-for-byte at `tests/fixtures/mjkb-v4/conformance-vectors.json`. The Rust integration test `mjkb_v4_shared_conformance` reads this file directly and exercises shared CBOR, transcript, fixed-header, record-framing, malformed-input, and record-sequence vectors.
