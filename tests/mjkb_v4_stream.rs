@@ -480,8 +480,7 @@ fn rejects_truncated_data_records_and_final_manifests_without_committing() {
 #[test]
 fn rejects_tampered_fixed_header_nonce_and_malformed_cbor_metadata() {
     let plaintext = b"transcript-bound metadata must authenticate".repeat(128);
-    let (mut stream, mut prepared, _) =
-        encrypted_stream_for_adversarial_test(&plaintext, false);
+    let (mut stream, mut prepared, _) = encrypted_stream_for_adversarial_test(&plaintext, false);
 
     stream[5] ^= 0x01;
     assert_stream_rejected_without_commit(&stream, prepared.content_key());
