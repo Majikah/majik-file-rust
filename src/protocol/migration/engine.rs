@@ -36,6 +36,7 @@ use crate::protocol::v4::{
 };
 
 const DEFAULT_MAX_SIGNATURE_BYTES: usize = 1024 * 1024;
+const MAX_LEGACY_JSON_PAYLOAD_BYTES: usize = 1024 * 1024;
 const DEFAULT_SOURCE_OVERHEAD_BYTES: u64 = 2 * 1024 * 1024;
 const V3_MANIFEST_TRAILER_BYTES: u64 = 4 + 56 + 16;
 const V3_MAX_PAYLOAD_BYTES: u32 = 1024 * 1024;
@@ -653,6 +654,30 @@ fn migrate_v1_v2<R: Read + Seek, S: MigrationSink>(
     max_zstd_window_bytes: u64,
 ) -> Result<MigrationResult> {
     let body = read_v1_v2_body(source, envelope.container_len, max_source_bytes)?;
+    if body.len() < MJKB_HEADER_LEN + 2 {
+        return Err(MajikFileError::format_error(
+            "Legacy MJKB source is too short to contain a payload and ciphertext",
+        ));
+    }
+    let payload_len = u32::from_be_bytes(
+        body[17..21]
+            .try_into()
+            .expect("fixed MJKB header length was checked"),
+    ) as usize;
+    let payload_end = MJKB_HEADER_LEN
+        .checked_add(payload_len)
+        .ok_or_else(|| MajikFileError::format_error("Legacy MJKB payload length overflow"))?;
+    if payload_len == 0 || payload_len > MAX_LEGACY_JSON_PAYLOAD_BYTES {
+        return Err(MajikFileError::format_error(
+            "Legacy MJKB JSON payload exceeds the 1 MiB migration limit",
+        ));
+    }
+    if payload_end >= body.len() {
+        return Err(MajikFileError::format_error(
+            "Legacy MJKB payload is truncated or ciphertext is missing",
+        ));
+    }
+
     let parsed = parse_mjkb_with_protocol(&body)?;
     if parsed.version.as_u8() != version {
         return Err(MajikFileError::format_error(
@@ -941,10 +966,24 @@ mod tests {
         bytes: Vec<u8>,
         committed: bool,
         aborted: bool,
+        fail_after_bytes: Option<usize>,
+        fail_commit: bool,
     }
 
     impl Write for MemorySink {
         fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            if let Some(limit) = self.fail_after_bytes {
+                let remaining = limit.saturating_sub(self.bytes.len());
+                if remaining == 0 {
+                    return Err(io::Error::new(
+                        io::ErrorKind::Other,
+                        "injected migration sink write failure",
+                    ));
+                }
+                let count = bytes.len().min(remaining);
+                self.bytes.extend_from_slice(&bytes[..count]);
+                return Ok(count);
+            }
             self.bytes.extend_from_slice(bytes);
             Ok(bytes.len())
         }
@@ -956,6 +995,9 @@ mod tests {
 
     impl MigrationSink for MemorySink {
         fn commit(&mut self) -> Result<()> {
+            if self.fail_commit {
+                return Err(MajikFileError::encryption_failed(None));
+            }
             self.committed = true;
             Ok(())
         }
@@ -1017,12 +1059,13 @@ mod tests {
     fn legacy_v3(
         identity: &MajikFileEncryptionIdentity,
         plaintext: &[u8],
+        compression: bool,
     ) -> Vec<u8> {
         let mut input = Cursor::new(plaintext);
         let mut output = Vec::new();
         let mut options = StreamingOptions {
             chunk_size: MIN_STREAM_CHUNK_SIZE,
-            compression: Some(false),
+            compression: Some(compression),
             ..StreamingOptions::default()
         };
         encrypt_reader_to_writer(
@@ -1073,7 +1116,7 @@ mod tests {
         let sources = [
             legacy_single(MJKB_VERSION_LEGACY, &owner.encryption, &plaintext),
             legacy_single(MJKB_VERSION, &owner.encryption, &plaintext),
-            legacy_v3(&owner.encryption, &plaintext),
+            legacy_v3(&owner.encryption, &plaintext, false),
         ];
 
         for (index, source) in sources.iter().enumerate() {
@@ -1165,11 +1208,102 @@ mod tests {
     fn cancellation_during_v3_stream_aborts_the_destination() {
         let owner = identity("cancel");
         let plaintext = vec![0x5a; MIN_STREAM_CHUNK_SIZE * 3];
-        let source = legacy_v3(&owner.encryption, &plaintext);
+        let source = legacy_v3(&owner.encryption, &plaintext, false);
         let cancellation = AtomicBool::new(true);
         let (result, sink) = run_migration(&source, &owner, Some(&cancellation));
         assert!(result.is_err());
         assert!(!sink.committed);
+        assert!(sink.aborted);
+    }
+
+    #[test]
+    fn compressed_v3_migration_uses_bounded_zstd_and_preserves_plaintext() {
+        let owner = identity("compressed-v3");
+        let plaintext = b"compressed V3 migration path".repeat(12_000);
+        let source = legacy_v3(&owner.encryption, &plaintext, true);
+        let (result, sink) = run_migration(&source, &owner, None);
+        let migrated = result.unwrap();
+        assert!(sink.committed);
+        let decrypted = MajikFileV4::decrypt(
+            &sink.bytes,
+            MajikFileDecryptIdentity::new(
+                &owner.encryption.fingerprint,
+                &owner.secret,
+            ),
+        )
+        .unwrap();
+        assert_eq!(decrypted.bytes, plaintext);
+        assert_eq!(
+            migrated.provenance.source_plaintext_sha256,
+            Sha256::digest(&plaintext).into()
+        );
+    }
+
+    #[test]
+    fn v3_authentication_failure_aborts_staged_v4_output() {
+        let owner = identity("tampered-v3");
+        let plaintext = vec![0x6b; MIN_STREAM_CHUNK_SIZE * 3];
+        let mut source = legacy_v3(&owner.encryption, &plaintext, false);
+        let payload_len = u32::from_be_bytes(source[17..21].try_into().unwrap()) as usize;
+        let first_chunk_ciphertext = MJKB_HEADER_LEN + payload_len + 4;
+        source[first_chunk_ciphertext] ^= 0x80;
+        let (result, sink) = run_migration(&source, &owner, None);
+        assert!(result.is_err());
+        assert!(!sink.committed);
+        assert!(sink.aborted);
+        assert!(sink.bytes.is_empty());
+    }
+
+    #[test]
+    fn partial_write_and_commit_failures_abort_staged_output() {
+        let owner = identity("sink-failure");
+        let source = legacy_single(MJKB_VERSION, &owner.encryption, b"sink failure test");
+
+        let mut input = Cursor::new(source.clone());
+        let mut write_failure = MemorySink {
+            fail_after_bytes: Some(10),
+            ..MemorySink::default()
+        };
+        let options = MigrationOptions::new(
+            MajikFileDecryptIdentity::new(
+                &owner.encryption.fingerprint,
+                &owner.secret,
+            ),
+            &owner.encryption,
+        );
+        assert!(migrate_to_v4(&mut input, &mut write_failure, &options).is_err());
+        assert!(!write_failure.committed);
+        assert!(write_failure.aborted);
+        assert!(write_failure.bytes.is_empty());
+
+        let mut input = Cursor::new(source);
+        let mut commit_failure = MemorySink {
+            fail_commit: true,
+            ..MemorySink::default()
+        };
+        assert!(migrate_to_v4(&mut input, &mut commit_failure, &options).is_err());
+        assert!(!commit_failure.committed);
+        assert!(commit_failure.aborted);
+        assert!(commit_failure.bytes.is_empty());
+    }
+
+    #[test]
+    fn rejects_v4_and_oversized_legacy_json_metadata_before_parsing() {
+        let owner = identity("malformed");
+        let mut v4 = vec![0u8; MJKB_HEADER_LEN + 2];
+        v4[..4].copy_from_slice(&MJKB_MAGIC);
+        v4[4] = MJKB_VERSION_V4;
+        let (result, sink) = run_migration(&v4, &owner, None);
+        assert!(result.is_err());
+        assert!(sink.aborted);
+
+        let mut oversized_payload = vec![0u8; MJKB_HEADER_LEN + 2];
+        oversized_payload[..4].copy_from_slice(&MJKB_MAGIC);
+        oversized_payload[4] = MJKB_VERSION;
+        oversized_payload[17..21]
+            .copy_from_slice(&((MAX_LEGACY_JSON_PAYLOAD_BYTES as u32) + 1).to_be_bytes());
+        let (result, sink) = run_migration(&oversized_payload, &owner, None);
+        assert!(result.is_err());
         assert!(sink.aborted);
     }
 
