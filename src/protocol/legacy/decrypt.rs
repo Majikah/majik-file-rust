@@ -1,6 +1,6 @@
 //! Shared whole-buffer decrypt implementation for legacy MJKB V1 and V2.
 
-use crate::core::compressor::majik_compressor::ZSTD_CODEC;
+use crate::core::compressor::majik_compressor::{MajikCompressor, ZSTD_CODEC};
 use crate::core::crypto::constants::COMPRESSION_SUITE;
 use crate::core::crypto::crypto_provider::aes_gcm_decrypt;
 use crate::core::crypto::zeroize::Zeroizing;
@@ -60,6 +60,64 @@ pub fn decrypt_legacy_whole_buffer(
         codec.decompress(&compressed)?
     } else {
         decrypted
+    };
+
+    Ok(ProtocolDecryptResult {
+        bytes,
+        payload: decoded.payload.clone(),
+    })
+}
+
+/// Decrypt a V1/V2 whole-buffer container with bounded plaintext output.
+///
+/// The built-in Zstandard decoder enforces the output ceiling while producing
+/// plaintext and caps its history window. Other compression algorithms are
+/// rejected here because the legacy codec trait has no bounded streaming
+/// contract; ordinary decrypt APIs continue to support registered codecs.
+pub fn decrypt_legacy_whole_buffer_with_limits(
+    decoded: &DecodedMjkb,
+    identity: &MajikFileDecryptIdentity<'_>,
+    max_output_bytes: u64,
+    max_zstd_window_bytes: u64,
+) -> Result<ProtocolDecryptResult> {
+    let aes_key = resolve_aes_key_from_payload(
+        &decoded.payload,
+        identity.fingerprint,
+        identity.ml_kem_secret_key,
+    )?;
+    let decrypted =
+        aes_gcm_decrypt(&aes_key, &decoded.iv, &decoded.ciphertext)?.ok_or_else(|| {
+            MajikFileError::decryption_failed(
+                "Decryption failed — wrong key or corrupted .mjkb file",
+                None,
+            )
+        })?;
+    drop(aes_key);
+
+    let should_decompress = decoded
+        .payload
+        .z()
+        .unwrap_or_else(|| should_compress_mime(decoded.payload.m()));
+
+    let compressed_or_plaintext = Zeroizing::new(decrypted);
+    let bytes = if should_decompress {
+        let algorithm = decoded.payload.ca().unwrap_or(COMPRESSION_SUITE.alg);
+        if algorithm != COMPRESSION_SUITE.alg {
+            return Err(MajikFileError::unsupported_compression_alg(algorithm));
+        }
+        MajikCompressor::decompress_with_limits(
+            &compressed_or_plaintext,
+            max_output_bytes,
+            max_zstd_window_bytes,
+        )?
+    } else {
+        if compressed_or_plaintext.len() as u64 > max_output_bytes {
+            return Err(MajikFileError::size_exceeded(
+                compressed_or_plaintext.len(),
+                usize::try_from(max_output_bytes).unwrap_or(usize::MAX),
+            ));
+        }
+        compressed_or_plaintext.to_vec()
     };
 
     Ok(ProtocolDecryptResult {
