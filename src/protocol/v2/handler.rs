@@ -8,6 +8,7 @@ use crate::protocol::protocol_handler::{
 use crate::protocol::shared::assert_protocol_version;
 
 #[derive(Debug, Default)]
+/// Protocol handler for legacy MJKB V2 containers.
 pub struct MjkbV2ProtocolHandler;
 
 impl ProtocolHandler for MjkbV2ProtocolHandler {
