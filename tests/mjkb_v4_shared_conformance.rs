@@ -505,6 +505,7 @@ fn rejects_the_shared_malformed_cbor_and_record_inputs() {
         assert!(staging.aborted);
         assert!(staging.bytes.is_empty());
     }
+}
 
 #[test]
 fn parses_shared_fixed_header_and_record_framing_vectors() {
@@ -647,4 +648,3 @@ fn rejects_shared_invalid_record_sequences() {
     }
 }
 
-}
