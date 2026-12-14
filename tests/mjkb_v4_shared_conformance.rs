@@ -24,8 +24,9 @@ use majik_file::core::crypto::transcripts::mjkb_v4::{
 use majik_file::core::error::{MajikFileError, Result};
 use majik_file::protocol::v4::{
     decode_mjkb_v4_record, decrypt_mjkb_v4_container_stream, encode_mjkb_v4_record_header,
-    parse_mjkb_v4_record_header, MjkbV4DecryptOptions, MjkbV4RecordHeader,
-    MjkbV4RecordSequenceValidator, MjkbV4RecordType, MjkbV4StagingSink,
+    parse_mjkb_v4_header, parse_mjkb_v4_metadata, parse_mjkb_v4_record_header,
+    MjkbV4DecryptOptions, MjkbV4RecordHeader, MjkbV4RecordSequenceValidator, MjkbV4RecordType,
+    MjkbV4StagingSink,
 };
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -175,7 +176,7 @@ fn consumes_the_exact_shared_fixture_and_reconstructs_canonical_cbor_vectors() {
         string(&root["format"]),
         "majikah.mjkb-v4.shared-conformance-vectors"
     );
-    assert_eq!(number(&root["fixtureVersion"]), 1);
+    assert_eq!(number(&root["fixtureVersion"]), 2);
     assert_eq!(string(&root["constants"]["suiteId"]), MJKB_V4_SUITE_ID);
     assert_eq!(string(&root["constants"]["kemKeyId"]), MJKB_V4_KEM_ID);
 
@@ -503,5 +504,143 @@ fn rejects_the_shared_malformed_cbor_and_record_inputs() {
         assert!(!staging.committed);
         assert!(staging.aborted);
         assert!(staging.bytes.is_empty());
+    }
+}
+
+#[test]
+fn parses_shared_fixed_header_and_record_framing_vectors() {
+    let root = fixture();
+    let metadata = &root["transcripts"]["metadataDigest"];
+    let header_bytes = hex_bytes(&metadata["headerHex"]);
+    let header = parse_mjkb_v4_header(&header_bytes).unwrap();
+    assert_eq!(
+        header.format_version,
+        number(&root["constants"]["formatVersion"]) as u8
+    );
+    assert_eq!(
+        header.payload_length,
+        number(&root["cbor"]["singleRecipientNullMetadata"]["encodedLength"]) as u32
+    );
+
+    let single = &root["cbor"]["singleRecipientNullMetadata"];
+    let payload = payload_from_fixture(single).encode().unwrap();
+    let parsed = parse_mjkb_v4_metadata(&header_bytes, &payload).unwrap();
+    assert_eq!(parsed.payload, payload_from_fixture(single));
+
+    let stream = &root["authenticatedStream"];
+    assert_eq!(
+        parse_mjkb_v4_record_header(&hex_bytes(&stream["dataRecordHeaderHex"]))
+            .unwrap()
+            .record_type,
+        MjkbV4RecordType::Data
+    );
+    assert_eq!(
+        parse_mjkb_v4_record_header(&hex_bytes(&stream["manifestRecordHeaderHex"]))
+            .unwrap()
+            .record_type,
+        MjkbV4RecordType::Manifest
+    );
+}
+
+#[test]
+fn rejects_shared_malformed_fixed_headers_and_metadata_length_mismatches() {
+    let root = fixture();
+    let invalid = &root["negativeInputs"]["fixedHeaders"];
+    for name in [
+        "invalidMagicHex",
+        "unsupportedVersionHex",
+        "zeroPayloadLengthHex",
+        "oversizedPayloadLengthHex",
+        "truncatedFixedHeaderHex",
+    ] {
+        let bytes = hex_bytes(&invalid[name]);
+        assert!(
+            parse_mjkb_v4_header(&bytes).is_err(),
+            "shared fixed-header vector {name} must be rejected"
+        );
+    }
+
+    let single = &root["cbor"]["singleRecipientNullMetadata"];
+    let payload = payload_from_fixture(single).encode().unwrap();
+    for name in ["payloadLengthTooShortHex", "payloadLengthTooLongHex"] {
+        let header = hex_bytes(&invalid[name]);
+        assert!(
+            parse_mjkb_v4_metadata(&header, &payload).is_err(),
+            "shared metadata-length vector {name} must be rejected"
+        );
+    }
+}
+
+#[test]
+fn rejects_shared_malformed_record_headers_and_frames() {
+    let root = fixture();
+    let headers = &root["negativeInputs"]["recordHeaders"];
+    for name in [
+        "unknownRecordTypeHex",
+        "counterAboveMaximumHex",
+        "reservedDataCounterHex",
+        "undersizedDataCiphertextHex",
+        "oversizedDataCiphertextHex",
+        "oversizedManifestCiphertextHex",
+        "truncatedRecordHeaderHex",
+    ] {
+        let bytes = hex_bytes(&headers[name]);
+        assert!(
+            parse_mjkb_v4_record_header(&bytes).is_err(),
+            "shared record-header vector {name} must be rejected"
+        );
+    }
+
+    let records = &root["negativeInputs"]["records"];
+    for name in ["truncatedCiphertextRecordHex", "trailingByteRecordHex"] {
+        let bytes = hex_bytes(&records[name]);
+        assert!(
+            decode_mjkb_v4_record(&bytes).is_err(),
+            "shared record-frame vector {name} must be rejected"
+        );
+    }
+}
+
+#[test]
+fn rejects_shared_invalid_record_sequences() {
+    let root = fixture();
+    let negative = &root["negativeInputs"];
+
+    let mut gap = MjkbV4RecordSequenceValidator::default();
+    let gap_header =
+        parse_mjkb_v4_record_header(&hex_bytes(&negative["dataRecordCounterGapHeaderHex"]))
+            .unwrap();
+    assert!(gap.accept(&gap_header).is_err());
+
+    let short_headers = negative["recordSequences"]["shortNonFinalDataHeadersHex"]
+        .as_array()
+        .expect("short non-final sequence must be an array");
+    assert_eq!(short_headers.len(), 2);
+    let mut short_non_final = MjkbV4RecordSequenceValidator::default();
+    let first = parse_mjkb_v4_record_header(&hex_bytes(&short_headers[0])).unwrap();
+    let second = parse_mjkb_v4_record_header(&hex_bytes(&short_headers[1])).unwrap();
+    short_non_final.accept(&first).unwrap();
+    assert!(short_non_final.accept(&second).is_err());
+
+    let mut manifest_mismatch = MjkbV4RecordSequenceValidator::default();
+    let mismatch_header = parse_mjkb_v4_record_header(&hex_bytes(
+        &negative["recordSequences"]["manifestCounterMismatchHex"],
+    ))
+    .unwrap();
+    assert!(manifest_mismatch.accept(&mismatch_header).is_err());
+
+    for name in ["dataAfterManifestHeadersHex", "duplicateManifestHeadersHex"] {
+        let headers = negative["recordSequences"][name]
+            .as_array()
+            .expect("invalid record sequence must be an array");
+        assert_eq!(headers.len(), 2, "sequence {name} must contain two headers");
+        let mut sequence = MjkbV4RecordSequenceValidator::default();
+        let first = parse_mjkb_v4_record_header(&hex_bytes(&headers[0])).unwrap();
+        let second = parse_mjkb_v4_record_header(&hex_bytes(&headers[1])).unwrap();
+        sequence.accept(&first).unwrap();
+        assert!(
+            sequence.accept(&second).is_err(),
+            "shared record sequence {name} must be rejected"
+        );
     }
 }
