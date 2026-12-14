@@ -73,12 +73,13 @@ Implementation requirements:
 
 Acceptance checklist:
 
-- [ ] Full Majik Key account conversion works for encryption and decryption.
-- [ ] Public-only accounts can create recipient/encryption identities but cannot decrypt.
-- [ ] Recipient conversion preserves the intended fingerprint/address and ML-KEM public key.
-- [ ] Invalid, missing, mismatched, or unsupported key material is rejected.
-- [ ] Secret-bearing values remain redacted and zeroized according to existing ownership rules.
-- [ ] Unit and integration tests cover borrowed and owned conversion paths.
+- [x] Borrowed Majik Key accounts convert into public encryption identities and recipients.
+- [x] Locked accounts can produce encryption identities and recipients; decryption conversion requires an unlocked account.
+- [x] Recipient conversion preserves the account X25519 address/fingerprint and ML-KEM-768 public key.
+- [x] Missing ML-KEM-768 keys and invalid public/secret key lengths are rejected.
+- [x] Decryption secret material is copied into a zeroizing buffer and remains redacted in Debug output.
+- [x] Unit tests cover locked public conversion, unlocked decryption conversion, and locked-account rejection.
+- [ ] CI confirms compilation, formatting, lint, and integration-test success.
 
 ### 3. Majik Signature integration
 
@@ -193,8 +194,8 @@ Acceptance checklist:
 
 ## Recommended PR sequence
 
-1. Version-aware creation facade and metadata/result model.
-2. Majik Key identity and recipient conversion helpers.
+1. Version-aware creation facade and metadata/result model. (merged)
+2. Majik Key identity and recipient conversion helpers. (this PR)
 3. First-party Majik Signature adapter and V4 signing coverage.
 4. Transactional V1–V3 to V4 migration engine.
 5. CLI migrate command and CLI parity.

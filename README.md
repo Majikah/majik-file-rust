@@ -85,6 +85,32 @@ Per-recipient mode returns one independent V4 container for the owner and
 each deduplicated additional recipient. The `recipient_fingerprint` field
 identifies each output.
 
+## Majik Key account integration
+
+The crate exposes first-party adapters for converting a `majik_key::MajikKey`
+account into Majik File encryption identities, recipients, and decryption
+identities:
+
+```rust
+use majik_file::{
+    majik_key_to_decryption_identity, majik_key_to_encryption_identity,
+    majik_key_to_recipient,
+};
+use majik_key::MajikKey;
+
+// Public conversions also work while the account is locked.
+let encryption_identity = majik_key_to_encryption_identity(&account)?;
+let recipient = majik_key_to_recipient(&account)?;
+
+// Decryption conversion requires an unlocked account. The returned ML-KEM
+// secret is held in zeroizing memory; the source account remains borrowed.
+let decryption_identity = majik_key_to_decryption_identity(&account)?;
+```
+
+These helpers use the account's X25519 address/fingerprint for identity and
+its registered ML-KEM-768 key for encryption. They reject accounts without
+ML-KEM-768 material. They do not accept other KEM algorithms as substitutes.
+
 ## MJKB V4 conformance corpus
 
 The canonical TypeScript/Rust conformance corpus is fixture version **2**, maintained at [test/fixtures/mjkb-v4/conformance-vectors.json](https://github.com/Majikah/majik-file/blob/main/test/fixtures/mjkb-v4/conformance-vectors.json) and vendored byte-for-byte at `tests/fixtures/mjkb-v4/conformance-vectors.json`. The Rust integration test `mjkb_v4_shared_conformance` reads this file directly and exercises shared CBOR, transcript, fixed-header, record-framing, malformed-input, and record-sequence vectors.
