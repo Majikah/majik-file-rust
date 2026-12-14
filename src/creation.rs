@@ -170,7 +170,7 @@ impl MajikFileCreationResult {
     /// Consume the result and return its legacy record, if present.
     pub fn into_legacy(self) -> Option<MajikFile> {
         match self {
-            Self::Legacy { file, .. } => Some(file.as_ref()),
+            Self::Legacy { file, .. } => Some(*file),
             Self::V4(_) => None,
         }
     }
@@ -229,7 +229,7 @@ impl MajikFile {
                 let file = Self::create(options.file)?;
                 Ok(MajikFileCreationResult::Legacy {
                     format_version: MajikFileFormatVersion::V3,
-                    file,
+                    file: Box::new(file),
                 })
             }
             MajikFileFormatVersion::V4 => Self::create_v4_versioned(options),
