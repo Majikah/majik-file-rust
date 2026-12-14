@@ -181,7 +181,10 @@ mod parser_tests {
                     crate::cli_core::types::MigrationTargetFormat::V4
                 );
                 assert_eq!(args.source_key, std::path::PathBuf::from("source.mjkkey"));
-                assert_eq!(args.target_key, Some(std::path::PathBuf::from("target.mjkkey")));
+                assert_eq!(
+                    args.target_key,
+                    Some(std::path::PathBuf::from("target.mjkkey"))
+                );
                 assert_eq!(args.recipients.len(), 2);
                 assert!(!args.overwrite);
             }
@@ -191,14 +194,9 @@ mod parser_tests {
 
     #[test]
     fn migrate_accepts_key_alias_for_source_key() {
-        let parsed = Cli::try_parse_from([
-            "mjkb",
-            "migrate",
-            "legacy.mjkb",
-            "--key",
-            "owner.mjkkey",
-        ])
-        .unwrap();
+        let parsed =
+            Cli::try_parse_from(["mjkb", "migrate", "legacy.mjkb", "--key", "owner.mjkkey"])
+                .unwrap();
 
         match parsed.command {
             Commands::Migrate(args) => {
