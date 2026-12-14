@@ -18,6 +18,9 @@ let result = MajikFile::create(MajikFileCreateOptions::new(
 
 The return type is `Result<MajikFileCreationResult>`. This is intentionally not `Result<MajikFile>`: V4 metadata is deterministic CBOR and is not the legacy JSON-backed `MajikFile` record.
 
+`MajikFileFormatVersion::default()` resolves to `V4`, matching the default
+creation path. The CLI's `OutputFormat::default()` also resolves to V4.
+
 `MajikFileCreationResult` has two variants:
 
 - `V4(MajikFileV4CreatedFile)` — the native V4 artifact.
