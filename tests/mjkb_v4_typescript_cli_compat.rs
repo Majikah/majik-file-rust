@@ -7,13 +7,18 @@
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::io::Cursor;
 use std::process::{Command, Output};
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use majik_file::core::crypto::zeroize::Zeroizing;
 use majik_file::core::error::MajikFileError;
-use majik_file::core::types::{MajikFileEncryptionIdentity, MajikFileIdentity, MajikFileRecipient};
+use majik_file::core::types::{
+    MajikFileDecryptIdentity, MajikFileEncryptionIdentity, MajikFileIdentity, MajikFileRecipient,
+};
+use majik_file::core::streaming::{encrypt_reader_to_writer, StreamingOptions};
+use majik_file::majik_file_v4::MajikFileV4;
 use majik_file::protocol::v4::{
     decrypt_mjkb_v4_per_recipient_container, decrypt_mjkb_v4_shared_container,
     encrypt_mjkb_v4_per_recipient_container, encrypt_mjkb_v4_shared_container,
@@ -549,4 +554,201 @@ fn typescript_cli_and_rust_decrypt_each_others_v4_per_recipient_containers() {
     };
     run_per_recipient_cross_language_case(&context, &plaintext, false);
     run_per_recipient_cross_language_case(&context, &plaintext, true);
+}
+
+#[test]
+#[ignore = "requires the temporary Majik Key accounts provisioned by the interop CI job"]
+fn native_cli_migrates_v3_to_v4_with_atomic_output_and_json_provenance() {
+    let owner_key_file = required_env("MAJIK_FILE_TS_KEY");
+    let owner_identity_file = required_env("MAJIK_FILE_INTEROP_IDENTITY");
+    let participant_key_file = required_env("MAJIK_FILE_INTEROP_RECIPIENT_KEY");
+    let participant_identity_file = required_env("MAJIK_FILE_INTEROP_RECIPIENT_IDENTITY");
+    let working_directory = required_env("MAJIK_FILE_INTEROP_WORKDIR").join("native-migrate");
+    let passphrase = std::env::var(TEST_PASSPHRASE_ENV)
+        .expect("MAJIK_FILE_PASSPHRASE must be set for native CLI migration");
+    fs::create_dir_all(&working_directory).expect("create native CLI migration directory");
+
+    let owner = load_identity(&owner_identity_file);
+    let participant = load_identity(&participant_identity_file);
+    let owner_encryption = MajikFileEncryptionIdentity::from(&owner);
+
+    let mut plaintext = b"native mjkb migrate v3 to v4 end-to-end test\n".repeat(24_000);
+    let source_path = working_directory.join("legacy-source.mjkb");
+    let mut source = Cursor::new(plaintext.as_slice());
+    let mut source_container = File::create(&source_path).expect("create V3 source fixture");
+    let mut stream_options = StreamingOptions {
+        compression: Some(false),
+        ..StreamingOptions::default()
+    };
+    encrypt_reader_to_writer(
+        &mut source,
+        &mut source_container,
+        &owner_encryption,
+        &[],
+        Some("legacy-source.txt"),
+        Some("text/plain"),
+        &mut stream_options,
+    )
+    .expect("create authenticated MJKB V3 source");
+    drop(source_container);
+
+    let cli = env!("CARGO_BIN_EXE_mjkb");
+    let default_output = working_directory.join("legacy-source.v4.mjkb");
+
+    // A wrong source key must not publish even a partial destination.
+    let wrong_key_output = working_directory.join("wrong-key-output.mjkb");
+    let wrong_key = Command::new(cli)
+        .args([
+            "--json",
+            "migrate",
+            source_path.to_str().unwrap(),
+            "--source-key",
+            participant_key_file.to_str().unwrap(),
+            "--output",
+            wrong_key_output.to_str().unwrap(),
+            "--overwrite",
+        ])
+        .env(TEST_PASSPHRASE_ENV, &passphrase)
+        .env_remove("MAJIK_KEY_PASSPHRASE")
+        .output()
+        .expect("run migration with an incorrect source account");
+    assert_ne!(wrong_key.status.code(), Some(0));
+    assert!(!wrong_key_output.exists());
+
+    // Refuse to replace an existing output unless --overwrite is explicit.
+    let occupied_output = working_directory.join("occupied.v4.mjkb");
+    let sentinel = b"keep this pre-existing file";
+    fs::write(&occupied_output, sentinel).expect("write overwrite sentinel");
+    let no_overwrite = Command::new(cli)
+        .args([
+            "--json",
+            "migrate",
+            source_path.to_str().unwrap(),
+            "--source-key",
+            owner_key_file.to_str().unwrap(),
+            "--output",
+            occupied_output.to_str().unwrap(),
+        ])
+        .env(TEST_PASSPHRASE_ENV, &passphrase)
+        .env_remove("MAJIK_KEY_PASSPHRASE")
+        .output()
+        .expect("run migration without overwrite permission");
+    assert_ne!(no_overwrite.status.code(), Some(0));
+    assert_eq!(fs::read(&occupied_output).unwrap(), sentinel);
+
+    // The default target is a distinct sibling file. Specify a different
+    // V4 owner and add the original source identity as a recipient.
+    let migrated = Command::new(cli)
+        .args([
+            "--json",
+            "migrate",
+            source_path.to_str().unwrap(),
+            "--source-key",
+            owner_key_file.to_str().unwrap(),
+            "--target-key",
+            participant_key_file.to_str().unwrap(),
+            "--recipient",
+            owner_key_file.to_str().unwrap(),
+            "--target-format",
+            "v4",
+            "--passphrase-stdin",
+        ])
+        .env_remove(TEST_PASSPHRASE_ENV)
+        .env_remove("MAJIK_KEY_PASSPHRASE")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("launch successful native migration");
+    let mut child = migrated;
+    {
+        use std::io::Write;
+        child
+            .stdin
+            .as_mut()
+            .expect("migration stdin")
+            .write_all(passphrase.as_bytes())
+            .expect("write source account passphrase");
+        child
+            .stdin
+            .as_mut()
+            .expect("migration stdin")
+            .write_all(b"\n")
+            .expect("terminate source account passphrase line");
+    }
+    let migrated_output = child.wait_with_output().expect("wait for native migration");
+    assert!(
+        migrated_output.status.success(),
+        "native migration failed\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&migrated_output.stdout),
+        String::from_utf8_lossy(&migrated_output.stderr),
+    );
+
+    let cli_result: serde_json::Value =
+        serde_json::from_slice(&migrated_output.stdout).expect("parse migration JSON result");
+    assert_eq!(cli_result["ok"], true);
+    assert_eq!(cli_result["command"], "migrate");
+    assert_eq!(cli_result["data"]["sourceVersion"], 3);
+    assert_eq!(cli_result["data"]["targetVersion"], 4);
+    assert_eq!(cli_result["data"]["originalBytes"], plaintext.len() as u64);
+    assert_eq!(
+        cli_result["data"]["sourceMetadataIntegrity"],
+        "authenticated-by-source-aead"
+    );
+    for digest in [
+        "sourceArtifactSha256",
+        "sourceContainerSha256",
+        "sourcePlaintextSha256",
+        "targetContainerSha256",
+    ] {
+        assert_eq!(
+            cli_result["data"]["provenance"][digest]
+                .as_str()
+                .expect("provenance digest is a string")
+                .len(),
+            64
+        );
+    }
+    assert_eq!(cli_result["data"]["sourceSignature"]["attached"], false);
+    assert_eq!(
+        cli_result["data"]["sourceSignature"]["verification"],
+        "not-verified"
+    );
+    assert!(default_output.is_file());
+
+    let mut v4_bytes = Vec::new();
+    File::open(&default_output)
+        .expect("open migrated V4 output")
+        .read_to_end(&mut v4_bytes)
+        .expect("read migrated V4 output");
+
+    for (identity, expected_owner) in [(&owner, false), (&participant, true)] {
+        let decrypted = MajikFileV4::decrypt(
+            &v4_bytes,
+            MajikFileDecryptIdentity::from(identity),
+        )
+        .expect("both the new owner and source recipient can decrypt migrated V4");
+        assert_eq!(decrypted.bytes, plaintext);
+        assert_eq!(decrypted.result.metadata.payload.mode,
+            majik_file::core::cbor::mjkb_v4_payload::MjkbV4DistributionMode::Shared);
+        let _ = expected_owner;
+    }
+
+    // Never permit the destination path to alias the source.
+    let in_place = Command::new(cli)
+        .args([
+            "migrate",
+            source_path.to_str().unwrap(),
+            "--source-key",
+            owner_key_file.to_str().unwrap(),
+            "--output",
+            source_path.to_str().unwrap(),
+        ])
+        .env(TEST_PASSPHRASE_ENV, &passphrase)
+        .output()
+        .expect("run in-place migration guard");
+    assert_eq!(in_place.status.code(), Some(2));
+    assert!(source_path.is_file());
+
+    plaintext.fill(0);
 }
