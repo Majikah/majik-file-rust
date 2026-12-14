@@ -252,6 +252,7 @@ impl Read for ChannelReader {
         }
 
         while self.offset >= self.current.len() {
+            self.current.zeroize();
             self.current.clear();
             self.offset = 0;
             match self.receiver.recv() {
@@ -269,7 +270,7 @@ impl Read for ChannelReader {
 
 impl Drop for ChannelReader {
     fn drop(&mut self) {
-        self.current.clear();
+        self.current.zeroize();
     }
 }
 
