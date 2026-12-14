@@ -642,12 +642,6 @@ struct ChunkDecryptReader<'a, R: Read> {
     authentication_failed: bool,
 }
 
-impl<R: Read> Drop for ChunkDecryptReader<'_, R> {
-    fn drop(&mut self) {
-        self.buffer.zeroize();
-    }
-}
-
 impl<'a, R: Read> ChunkDecryptReader<'a, R> {
     fn new(
         reader: &'a mut R,
