@@ -132,7 +132,7 @@ jobs:
           "$CLI" --json encrypt "$CLI_WORKDIR/source.txt" --key "$OWNER_KEY" --recipient "$PARTICIPANT_KEY" --format v4 --distribution per-recipient --output "$CLI_WORKDIR/v4-recipients" --overwrite > "$CLI_WORKDIR/v4-encrypt.json"
 
           node --input-type=module - "$CLI" "$CLI_WORKDIR" <<'NODE'
-          import { readFileSync } from "node:fs";
+          import { existsSync, readFileSync, writeFileSync } from "node:fs";
           import { spawnSync } from "node:child_process";
           const [cli, work] = process.argv.slice(2);
           const result = JSON.parse(readFileSync(work + "/v4-encrypt.json", "utf8"));
@@ -159,5 +159,40 @@ jobs:
             if (validate.status !== 0) {
               throw new Error("Native CLI V4 validation failed: " + validate.stderr + "\\n" + validate.stdout);
             }
+          }
+
+          const ownerEntry = result.data.outputs.find((entry) => entry.owner);
+          if (!ownerEntry) throw new Error("Native CLI did not return an owner container.");
+
+          // Corrupt the final manifest after valid data records have been staged.
+          const tamperedBytes = readFileSync(ownerEntry.path);
+          tamperedBytes[tamperedBytes.length - 1] ^= 0x01;
+          const tamperedPath = work + "/tampered-manifest.mjkb";
+          writeFileSync(tamperedPath, tamperedBytes);
+
+          const unpublishedOutput = work + "/must-not-publish.txt";
+          const rejected = spawnSync(cli, [
+            "--json", "decrypt", tamperedPath, "--key", ownerKey,
+            "--output", unpublishedOutput, "--overwrite"
+          ], { encoding: "utf8", env: process.env });
+          if (rejected.status === 0) {
+            throw new Error("Native CLI accepted a container with a tampered final manifest.");
+          }
+          if (existsSync(unpublishedOutput)) {
+            throw new Error("Native CLI published plaintext from a container with an invalid manifest.");
+          }
+
+          const preservedOutput = work + "/must-preserve-existing.txt";
+          const sentinel = Buffer.from("existing destination must survive failed authentication");
+          writeFileSync(preservedOutput, sentinel);
+          const rejectedOverwrite = spawnSync(cli, [
+            "--json", "decrypt", tamperedPath, "--key", ownerKey,
+            "--output", preservedOutput, "--overwrite"
+          ], { encoding: "utf8", env: process.env });
+          if (rejectedOverwrite.status === 0) {
+            throw new Error("Native CLI accepted a tampered container while overwriting an existing destination.");
+          }
+          if (!readFileSync(preservedOutput).equals(sentinel)) {
+            throw new Error("Failed CLI decryption modified an existing destination.");
           }
           NODE

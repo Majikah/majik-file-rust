@@ -116,8 +116,10 @@ mod tests {
 
     #[test]
     fn authenticates_associated_data() {
-        let key = [0x11; AES_256_GCM_KEY_BYTES];
-        let nonce = [0x22; AES_256_GCM_NONCE_BYTES];
+        let mut key = [0_u8; AES_256_GCM_KEY_BYTES];
+        let mut nonce = [0_u8; AES_256_GCM_NONCE_BYTES];
+        getrandom::fill(&mut key).expect("OS cryptographic randomness is available");
+        getrandom::fill(&mut nonce).expect("OS cryptographic randomness is available");
         let aad = b"header transcript";
         let ciphertext = AES_256_GCM_HANDLER
             .encrypt(EncryptionInput {
