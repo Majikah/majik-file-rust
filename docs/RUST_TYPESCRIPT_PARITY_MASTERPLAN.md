@@ -6,7 +6,7 @@ This document tracks the work required to make the Rust crate a functional count
 
 The Rust crate now has tested native parity across the version-aware creation facade, Majik Key and Majik Signature adapters, transactional migration, CLI migration, and Tauri V4 path streaming. V4 shared and per-recipient cross-language interoperability is exercised in both directions with raw and compressed inputs.
 
-The remaining native parity gaps are explicitly narrower: Tauri cancellation-token support and injected path-level mid-write failure tests. Release readiness remains a separate decision; cross-language tests and green CI do not replace an independent cryptographic review or downstream application validation.
+The Tauri path workflows now include an operation-ID cancellation API and deterministic path-level mid-write fault injection tests. Release readiness remains a separate decision; cross-language tests and green CI do not replace an independent cryptographic review or downstream application validation.
 
 The tested capabilities and intentional differences are recorded in [RUST_TYPESCRIPT_CAPABILITY_MATRIX.md](RUST_TYPESCRIPT_CAPABILITY_MATRIX.md). Release constraints are recorded in [RUST_RELEASE_READINESS.md](RUST_RELEASE_READINESS.md).
 
@@ -177,8 +177,9 @@ Acceptance checklist:
 - [x] Multi-chunk path tests exercise bounded-memory V4 encryption and decryption.
 - [x] Wrong-key, tampered-manifest, truncated-stream, and size-limit failures never publish partial plaintext.
 - [x] Existing frontend request payloads remain compatible; omitted format selectors preserve V3.
-- [ ] Cancellation is exposed through a Tauri cancellation-token API and cancellation cleanup is tested.
-- [ ] Injected mid-write failures are covered by Tauri path-level tests.
+- [x] Optional operation IDs register per-operation cancellation signals; `cmd_cancel_file_operation` signals only a matching active request and rejects duplicate active IDs.
+- [x] V3 and V4 path operations check cancellation at bounded I/O boundaries and before publishing staged output; cancellation cleanup is tested.
+- [x] Test-only injected mid-write failures cover V3/V4 encryption, V3/V4 decryption, and V4 per-recipient output; no partial destination is published.
 - [x] Feature-gated Tauri tests compile and pass on the Linux all-features CI target.
 
 ### 7. Final parity verification and documentation
@@ -200,7 +201,7 @@ Acceptance checklist:
 - [x] cargo clippy --workspace --all-targets --all-features -- -D warnings passes.
 - [x] CI and the crates.io publish workflow exercise the reusable all-features CI workflow.
 - [x] No browser/WASM work is introduced by this initiative.
-- [ ] Tauri cancellation-token support and injected mid-write failure coverage are complete.
+- [x] Tauri cancellation-token support and injected mid-write failure coverage are complete.
 - [ ] Independent cryptographic review and downstream application validation are complete.
 
 ## Recommended PR sequence
@@ -211,7 +212,8 @@ Acceptance checklist:
 4. Transactional V1–V3 to V4 migration engine. (merged)
 5. CLI migrate command and CLI parity. (merged in PR #26)
 6. Tauri V4 path-based streaming encryption/decryption. (merged in PR #27)
-7. Final parity matrix, interoperability coverage, and release documentation. (current workstream)
+7. Final parity matrix, interoperability coverage, and release documentation. (merged in PRs #28 and #33)
+8. Tauri cancellation API and injected path-level I/O failure hardening. (this workstream)
 
 Each PR should remain independently reviewable, include focused tests, and update the relevant acceptance checklist. Avoid merging placeholder APIs that only resemble the TypeScript surface but cannot uphold the Rust crate's security and streaming guarantees.
 
@@ -227,5 +229,5 @@ Each PR should remain independently reviewable, include focused tests, and updat
 
 ## Current implementation status
 
-The version-aware creation facade, Majik Key identity adapters, first-party Majik Signature provider, transactional V1–V3 to V4 migration API, native `mjkb migrate` command, and Tauri V4 path-based streaming implementation are merged (PRs #25–#27). The Rust↔TypeScript capability matrix and release-readiness documentation are the current workstream. Remaining implementation gaps are the Tauri cancellation-token API and injected mid-write failure coverage; independent cryptographic review and downstream validation remain release gates.
+The version-aware creation facade, Majik Key identity adapters, first-party Majik Signature provider, transactional V1–V3 to V4 migration API, native `mjkb migrate` command, Tauri V4 path-based streaming, capability matrix, and TypeScript/Rust release-readiness documentation are merged (PRs #25–#28 and TypeScript PR #33). The Tauri path commands now support optional operation-ID cancellation, deterministic I/O failure injection tests, and cleanup verification. Independent cryptographic review and downstream application validation remain release gates.
 
