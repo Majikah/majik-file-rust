@@ -5,9 +5,9 @@
 //! the tests with the CLI and fixture paths supplied through the environment.
 
 use std::fs::{self, File};
+use std::io::Cursor;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::io::Cursor;
 use std::process::{Command, Output};
 
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -18,10 +18,10 @@ use majik_file::core::crypto::crypto_provider::{
 };
 use majik_file::core::crypto::zeroize::Zeroizing;
 use majik_file::core::error::MajikFileError;
+use majik_file::core::streaming::{encrypt_reader_to_writer, StreamingOptions};
 use majik_file::core::types::{
     MajikFileDecryptIdentity, MajikFileEncryptionIdentity, MajikFileIdentity, MajikFileRecipient,
 };
-use majik_file::core::streaming::{encrypt_reader_to_writer, StreamingOptions};
 use majik_file::majik_file_v4::MajikFileV4;
 use majik_file::protocol::v4::{
     decrypt_mjkb_v4_per_recipient_container, decrypt_mjkb_v4_shared_container,
@@ -597,7 +597,8 @@ fn native_cli_migrates_v1_and_v2_sources_to_v4() {
     let owner_identity_file = required_env("MAJIK_FILE_INTEROP_IDENTITY");
     let participant_key_file = required_env("MAJIK_FILE_INTEROP_RECIPIENT_KEY");
     let participant_identity_file = required_env("MAJIK_FILE_INTEROP_RECIPIENT_IDENTITY");
-    let working_directory = required_env("MAJIK_FILE_INTEROP_WORKDIR").join("native-migrate-legacy");
+    let working_directory =
+        required_env("MAJIK_FILE_INTEROP_WORKDIR").join("native-migrate-legacy");
     let passphrase = std::env::var(TEST_PASSPHRASE_ENV)
         .expect("MAJIK_FILE_PASSPHRASE must be set for native CLI migration");
     fs::create_dir_all(&working_directory).expect("create legacy migration test directory");
@@ -650,11 +651,9 @@ fn native_cli_migrates_v1_and_v2_sources_to_v4() {
 
         let v4_bytes = read_all(&output_path);
         for identity in [&owner, &participant] {
-            let decrypted = MajikFileV4::decrypt(
-                &v4_bytes,
-                MajikFileDecryptIdentity::from(identity),
-            )
-            .expect("V4 owner and recipient must decrypt migrated legacy bytes");
+            let decrypted =
+                MajikFileV4::decrypt(&v4_bytes, MajikFileDecryptIdentity::from(identity))
+                    .expect("V4 owner and recipient must decrypt migrated legacy bytes");
             assert_eq!(decrypted.bytes, plaintext);
         }
     }
@@ -708,8 +707,7 @@ fn native_cli_migrates_v3_to_v4_with_atomic_output_and_json_provenance() {
         .expect("V3 source contains an authenticated manifest");
     *final_byte ^= 0x01;
     let tampered_source_path = working_directory.join("tampered-source.mjkb");
-    fs::write(&tampered_source_path, &tampered_source_bytes)
-        .expect("write tampered V3 source");
+    fs::write(&tampered_source_path, &tampered_source_bytes).expect("write tampered V3 source");
     let tampered_output = working_directory.join("tampered-output.v4.mjkb");
     let tampered_run = Command::new(cli)
         .args([
@@ -860,11 +858,8 @@ fn native_cli_migrates_v3_to_v4_with_atomic_output_and_json_provenance() {
         .expect("read migrated V4 output");
 
     for identity in [&owner, &participant] {
-        let decrypted = MajikFileV4::decrypt(
-            &v4_bytes,
-            MajikFileDecryptIdentity::from(identity),
-        )
-        .expect("both the new owner and source recipient can decrypt migrated V4");
+        let decrypted = MajikFileV4::decrypt(&v4_bytes, MajikFileDecryptIdentity::from(identity))
+            .expect("both the new owner and source recipient can decrypt migrated V4");
         assert_eq!(decrypted.bytes, plaintext);
         assert_eq!(
             decrypted.result.metadata.payload.mode,
