@@ -774,6 +774,12 @@ fn migrate_v1_v2<R: Read + Seek, S: MigrationSink>(
     let target_container_sha256 = target_writer.finish();
 
     let source_plaintext_sha256: [u8; 32] = Sha256::digest(plaintext.as_slice()).into();
+    if target.stream.original_bytes != plaintext.len() as u64
+        || target.stream.content_digest != source_plaintext_sha256
+    {
+        return Err(MajikFileError::encryption_failed(None));
+    }
+
     Ok(MigrationResult {
         target,
         provenance: provenance(
@@ -890,6 +896,7 @@ fn migrate_v3<R: Read + Seek + Send, S: MigrationSink>(
     if decrypted.original_name != expected_source_name
         || decrypted.mime_type != expected_source_mime_type
         || decrypted.original_bytes != declared_original_size
+        || target.stream.original_bytes != declared_original_size
         || decrypted.file_hash != hex::encode(target.stream.content_digest)
     {
         return Err(MajikFileError::decryption_failed(
