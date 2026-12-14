@@ -33,7 +33,7 @@ use zeroize::Zeroizing;
 
 use super::errors::{CliError, CliOutcome};
 use super::io::{
-    file_len, mjkb_body_len, open_readonly, read_file_limited, read_prefix_at, AtomicOutput,
+    file_len, mjkb_body_len, open_readonly, read_prefix_at, AtomicOutput,
     MAX_LEGACY_BUFFER_BYTES, MAX_METADATA_BYTES,
 };
 use super::key::{load_key_file, to_decryption_identity, to_encryption_identity, to_recipient};
@@ -439,6 +439,7 @@ pub fn run_encrypt(args: &EncryptArgs) -> CliOutcome<CliResult> {
 pub fn run_decrypt(args: &DecryptArgs) -> CliOutcome<CliResult> {
     let mut file = open_readonly(&args.input)?;
     let (body_len, signature_attached) = mjkb_body_len(&mut file)?;
+    file.seek(SeekFrom::Start(0))?;
     let info = inspect_path(&args.input)?;
     let output_path = args.output.clone().unwrap_or_else(|| default_decrypted_path(&args.input));
 
@@ -582,6 +583,7 @@ pub fn run_validate(args: &ValidateArgs) -> CliOutcome<CliResult> {
 
     let mut file = open_readonly(&args.input)?;
     let (body_len, _) = mjkb_body_len(&mut file)?;
+    file.seek(SeekFrom::Start(0))?;
     match info.version {
         MJKB_VERSION_LEGACY | MJKB_VERSION => {
             let encrypted = read_body(&mut file, body_len, args.max_bytes.unwrap_or(MAX_LEGACY_BUFFER_BYTES).min(MAX_LEGACY_BUFFER_BYTES), &args.input)?;
@@ -639,6 +641,7 @@ pub fn run_validate(args: &ValidateArgs) -> CliOutcome<CliResult> {
                 "dataChunks": result.data_chunk_count,
                 "contentDigest": hex::encode(result.content_digest),
                 "stagingCommitted": sink.committed,
+                "stagingAborted": sink.aborted,
             })))
         }
         version => Err(CliError::operation(format!("Unsupported MJKB format version {version}."))),
