@@ -383,8 +383,9 @@ finalization. It aborts staged output on parse, authentication, size, I/O,
 cancellation, or commit errors.
 
 - V1/V2 use bounded whole-buffer decryption. The default plaintext ceiling is
-  100 MiB, legacy JSON metadata is capped at 1 MiB, and bounded migration only
-  accepts the built-in Zstandard codec.
+  100 MiB, legacy JSON metadata is capped at 1 MiB, the retained MJKS trailer is
+  hard-capped at 1 MiB (and can be configured lower), and bounded migration
+  only accepts the built-in Zstandard codec.
 - V3 is decrypted and re-encrypted through a bounded channel; the full
   plaintext is not accumulated in memory. The source must still be seekable
   for trailer detection and provenance hashing.
