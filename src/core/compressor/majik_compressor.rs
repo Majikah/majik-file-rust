@@ -5,8 +5,8 @@
 
 use std::io::Read;
 
-use structured_zstd::decoding::{ContentChecksum, FrameDecoder, StreamingDecoder};
 use crate::core::crypto::zeroize::Zeroizing;
+use structured_zstd::decoding::{ContentChecksum, FrameDecoder, StreamingDecoder};
 use structured_zstd::encoding::{compress_slice_to_vec, CompressionLevel as ZLevel};
 
 use crate::core::crypto::constants::COMPRESSION_SUITE;
@@ -138,15 +138,16 @@ impl MajikCompressor {
                 break;
             }
 
-            let next_len = output.len().checked_add(count).ok_or_else(|| {
-                MajikFileError::size_exceeded(usize::MAX, max_output_usize)
-            })?;
+            let next_len = output
+                .len()
+                .checked_add(count)
+                .ok_or_else(|| MajikFileError::size_exceeded(usize::MAX, max_output_usize))?;
             if next_len as u64 > max_output_bytes {
                 return Err(MajikFileError::size_exceeded(next_len, max_output_usize));
             }
-            output.try_reserve_exact(count).map_err(|_| {
-                MajikFileError::size_exceeded(next_len, max_output_usize)
-            })?;
+            output
+                .try_reserve_exact(count)
+                .map_err(|_| MajikFileError::size_exceeded(next_len, max_output_usize))?;
             output.extend_from_slice(&buffer[..count]);
         }
 
