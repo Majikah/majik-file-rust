@@ -63,7 +63,7 @@ Rust coverage includes:
 | Per-recipient mode, both directions | `tests/mjkb_v4_typescript_cli_compat.rs` | Distinct TypeScript/Rust containers decrypt for the intended recipient; wrong recipients fail; raw and compressed inputs are covered. |
 | V1/V2/V3 migration and CLI | `tests/mjkb_v4_typescript_cli_compat.rs`, `tests/cli.rs` | Legacy migration, V3 streaming migration, JSON provenance, authentication failures, and no-partial-output behavior. |
 | Tauri path commands | `src/tauri_commands.rs` unit tests | V3 backward compatibility, V4 shared and per-recipient multi-chunk paths, owner/recipient decryption, and failure cleanup. |
-| First-party identity/signature adapters | `src/integrations/majik_key.rs`, `src/integrations/majik_signature.rs` | Locked/unlocked identity conversion, secret redaction, V1/V2 signature verification, and MJKS trailer behavior over opaque MJKB version 1–4 byte streams. |
+| First-party identity/signature adapters | `src/integrations/majik_key.rs`, `src/integrations/majik_signature.rs` | Locked/unlocked identity conversion, secret redaction, V1/V2 signature verification, and MJKS trailer behavior for test byte sequences carrying version bytes 1–4. The trailer test is intentionally opaque-byte coverage, not a substitute for provenance-backed historical encrypted files. |
 
 The ignored real-account cross-language integration tests are invoked explicitly by `.github/workflows/ci.yml`; they are not covered merely by running the default `cargo test` command without that workflow's environment and `--ignored` flag.
 
