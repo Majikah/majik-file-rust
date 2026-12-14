@@ -988,14 +988,9 @@ pub fn migrate_to_v4<R: Read + Seek + Send, S: MigrationSink>(
                 hashes,
                 limits,
             ),
-            MJKB_VERSION_STREAMING => migrate_v3(
-                source,
-                destination,
-                options,
-                &envelope,
-                hashes,
-                limits,
-            ),
+            MJKB_VERSION_STREAMING => {
+                migrate_v3(source, destination, options, &envelope, hashes, limits)
+            }
             _ => Err(MajikFileError::unsupported_version(
                 version,
                 MJKB_VERSION_V4,
