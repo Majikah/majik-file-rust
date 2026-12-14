@@ -155,7 +155,7 @@ Acceptance checklist:
 
 ### 6. Tauri V4 path-based streaming
 
-Current gap: Tauri's streaming encrypt command writes V3, and its path-based streaming decrypt dispatch covers V1–V3 but not V4. Buffer-based decryption may already dispatch V4; the missing path is large-file streaming integration.
+The path-based commands retain the V3 default, support explicit V4 shared and per-recipient encryption, and dispatch V4 decryption using the mode in deterministic-CBOR metadata. V4 plaintext is written to a sibling quarantine file and published only after authenticated stream finalization. A first-class cancellation signal and injected mid-write failure coverage remain open.
 
 Implementation requirements:
 
@@ -169,11 +169,13 @@ Implementation requirements:
 
 Acceptance checklist:
 
-- [ ] Tauri path encryption covers V3, V4 shared, and V4 per-recipient.
-- [ ] Tauri path decryption covers V1–V4, including V4 shared and per-recipient.
-- [ ] Large-file tests demonstrate bounded-memory V4 paths.
-- [ ] Wrong key, tampering, truncation, write failure, and cancellation never publish partial plaintext.
-- [ ] Existing frontend request payloads remain compatible.
+- [x] Tauri path encryption covers V3, V4 shared, and V4 per-recipient.
+- [x] Tauri path decryption covers V1–V4, including V4 shared and per-recipient.
+- [x] Multi-chunk path tests exercise bounded-memory V4 encryption and decryption.
+- [x] Wrong-key, tampered-manifest, truncated-stream, and size-limit failures never publish partial plaintext.
+- [x] Existing frontend request payloads remain compatible; omitted format selectors preserve V3.
+- [ ] Cancellation is exposed through a Tauri cancellation-token API and cancellation cleanup is tested.
+- [ ] Injected mid-write failures are covered by Tauri path-level tests.
 - [ ] Feature-gated Tauri tests compile and pass on supported CI targets.
 
 ### 7. Final parity verification and documentation
@@ -201,8 +203,8 @@ Acceptance checklist:
 2. Majik Key identity and recipient conversion helpers. (merged)
 3. First-party Majik Signature adapter and V4 signing coverage. (merged)
 4. Transactional V1–V3 to V4 migration engine. (merged)
-5. CLI migrate command and CLI parity. (this PR)
-6. Tauri V4 path-based streaming encryption/decryption.
+5. CLI migrate command and CLI parity. (merged in PR #26)
+6. Tauri V4 path-based streaming encryption/decryption. (current workstream)
 7. Final parity matrix, interoperability coverage, and release documentation.
 
 Each PR should remain independently reviewable, include focused tests, and update the relevant acceptance checklist. Avoid merging placeholder APIs that only resemble the TypeScript surface but cannot uphold the Rust crate's security and streaming guarantees.
@@ -219,5 +221,5 @@ Each PR should remain independently reviewable, include focused tests, and updat
 
 ## Current implementation status
 
-The version-aware creation facade, Majik Key identity adapters, and first-party Majik Signature provider are merged. The transactional V1–V3 to V4 migration API is merged in PR #25. The native `mjkb migrate` command is implemented in the current CLI parity workstream; its CI validation is pending.
+The version-aware creation facade, Majik Key identity adapters, first-party Majik Signature provider, transactional V1–V3 to V4 migration API, and native `mjkb migrate` command are merged. The Tauri V4 path-based streaming implementation is in the current workstream; cancellation-token support and injected write-failure coverage remain open.
 
