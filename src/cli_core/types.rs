@@ -69,6 +69,42 @@ pub struct DecryptArgs {
     pub max_bytes: Option<u64>,
 }
 
+/// Migration destinations currently supported by the native CLI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum MigrationTargetFormat {
+    V4,
+}
+
+#[derive(Debug, Args)]
+pub struct MigrateArgs {
+    pub input: PathBuf,
+    /// Majik Key account used to decrypt the source container.
+    #[arg(short = 'k', long = "source-key", alias = "key")]
+    pub source_key: PathBuf,
+    /// Public Majik Key account that will own the new V4 container.
+    /// Defaults to the source account.
+    #[arg(long = "target-key")]
+    pub target_key: Option<PathBuf>,
+    /// Additional V4 recipient account. Repeat for multiple recipients.
+    #[arg(long = "recipient", action = clap::ArgAction::Append)]
+    pub recipients: Vec<PathBuf>,
+    /// Destination wire format. Only V4 is currently supported.
+    #[arg(long = "target-format", value_enum, default_value = "v4")]
+    pub target_format: MigrationTargetFormat,
+    /// Output file. Defaults to <input-name>.v4.mjkb.
+    #[arg(short, long)]
+    pub output: Option<PathBuf>,
+    /// Replace an existing output file.
+    #[arg(long)]
+    pub overwrite: bool,
+    /// Read the source account passphrase from the first line of stdin.
+    #[arg(long)]
+    pub passphrase_stdin: bool,
+    /// Maximum decrypted plaintext bytes (defaults to the migration engine's 100 MiB limit).
+    #[arg(long)]
+    pub max_bytes: Option<u64>,
+}
+
 #[derive(Debug, Args)]
 pub struct InspectArgs {
     pub input: PathBuf,
@@ -92,6 +128,8 @@ pub enum Commands {
     Encrypt(EncryptArgs),
     /// Decrypt MJKB V1âV4 into an atomically published output file.
     Decrypt(DecryptArgs),
+    /// Authenticate and migrate an MJKB V1–V3 container into V4.
+    Migrate(MigrateArgs),
     /// Read public container metadata without decrypting the file.
     Inspect(InspectArgs),
     /// Validate public structure; optionally authenticate with a recipient key.
