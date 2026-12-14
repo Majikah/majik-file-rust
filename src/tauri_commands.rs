@@ -485,7 +485,7 @@ fn encrypt_v3_path(req: StreamingEncryptRequest) -> Result<serde_json::Value, St
             .sync_all()
             .map_err(|error| error.to_string())?;
         drop(writer);
-        publish_file_no_replace(&temp_path, &req.output_path)?;
+        fs::rename(&temp_path, &req.output_path).map_err(|error| error.to_string())?;
         serde_json::to_value(encrypted).map_err(|error| error.to_string())
     })();
     if result.is_err() {
@@ -1012,7 +1012,11 @@ fn decrypt_file_path(req: StreamingDecryptRequest) -> Result<FilePathDecryptResu
             .sync_all()
             .map_err(|error| error.to_string())?;
         drop(writer);
-        publish_file_no_replace(&temp_path, &req.output_path)?;
+        if format_version == MJKB_V4_FORMAT_VERSION {
+            publish_file_no_replace(&temp_path, &req.output_path)?;
+        } else {
+            fs::rename(&temp_path, &req.output_path).map_err(|error| error.to_string())?;
+        }
         Ok(decrypted_result)
     })();
     if result.is_err() {
@@ -1106,6 +1110,47 @@ mod tests {
             serde_json::from_value(value).expect("legacy request remains deserializable");
         assert_eq!(request.format_version, None);
         assert_eq!(request.distribution_mode, None);
+    }
+
+    #[test]
+    fn omitted_format_version_preserves_v3_path_encryption_and_decryption() {
+        let workspace = test_workspace();
+        let input_path = workspace.join("source-v3.bin");
+        let source = vec![0x62u8; 128 * 1024 + 13];
+        fs::write(&input_path, &source).expect("write source");
+        let (owner, owner_secret) = test_identity("v3-owner");
+        let fingerprint = owner.fingerprint.clone();
+        let output_path = workspace.join("source-v3.mjkb");
+
+        let request = StreamingEncryptRequest {
+            input_path,
+            output_path: output_path.clone(),
+            identity: owner,
+            recipients: Vec::new(),
+            original_name: Some("source-v3.bin".to_string()),
+            mime_type: Some("application/octet-stream".to_string()),
+            compression: Some(false),
+            compression_level: None,
+            chunk_size: None,
+            max_bytes: Some(1024 * 1024),
+            format_version: None,
+            distribution_mode: None,
+        };
+        let encrypted = encrypt_v3_path(request).expect("default V3 encryption succeeds");
+        assert_eq!(encrypted["isGroup"], false);
+        assert_eq!(fs::read(&output_path).unwrap()[4], crate::core::crypto::constants::MJKB_VERSION_STREAMING);
+
+        let plaintext_path = workspace.join("source-v3-plain.bin");
+        let decrypted = decrypt_file_path(decrypt_request(
+            output_path,
+            plaintext_path.clone(),
+            fingerprint,
+            owner_secret,
+        ))
+        .expect("V3 path decryption succeeds");
+        assert_eq!(decrypted.format_version, crate::core::crypto::constants::MJKB_VERSION_STREAMING);
+        assert_eq!(fs::read(plaintext_path).unwrap(), source);
+        fs::remove_dir_all(workspace).expect("remove workspace");
     }
 
     #[test]
@@ -1227,19 +1272,45 @@ mod tests {
             StreamingDistributionMode::Shared,
         )
         .expect("encrypt source");
-        let mut tampered = fs::read(&output_path).expect("read container");
+        let original_container = fs::read(&output_path).expect("read container");
+
+        let (_, wrong_secret) = test_identity("wrong-key");
+        let wrong_plaintext = workspace.join("wrong-key-plaintext.bin");
+        assert!(decrypt_file_path(decrypt_request(
+            output_path.clone(),
+            wrong_plaintext.clone(),
+            fingerprint.clone(),
+            wrong_secret,
+        ))
+        .is_err());
+        assert!(!wrong_plaintext.exists());
+
+        let mut tampered = original_container.clone();
         *tampered.last_mut().expect("manifest exists") ^= 1;
         fs::write(&output_path, tampered).expect("tamper final manifest");
-
         let plaintext_path = workspace.join("must-not-exist.bin");
         assert!(decrypt_file_path(decrypt_request(
-            output_path,
+            output_path.clone(),
             plaintext_path.clone(),
+            fingerprint.clone(),
+            owner_secret.clone(),
+        ))
+        .is_err());
+        assert!(!plaintext_path.exists());
+
+        let truncated_path = workspace.join("truncated.mjkb");
+        let mut truncated = original_container;
+        truncated.pop();
+        fs::write(&truncated_path, truncated).expect("truncate container");
+        let truncated_plaintext = workspace.join("truncated-plaintext.bin");
+        assert!(decrypt_file_path(decrypt_request(
+            truncated_path,
+            truncated_plaintext.clone(),
             fingerprint,
             owner_secret,
         ))
         .is_err());
-        assert!(!plaintext_path.exists());
+        assert!(!truncated_plaintext.exists());
         assert!(fs::read_dir(&workspace)
             .unwrap()
             .all(|entry| !entry.unwrap().file_name().to_string_lossy().ends_with(".partial")));
