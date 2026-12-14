@@ -124,7 +124,7 @@ fn decode_signature(serialized: &str) -> Result<(Value, MajikSignatureRecordInpu
             "Majik Signature value must not be empty",
         ));
     }
-    let max_encoded_len = ((MAX_SIGNATURE_RECORD_JSON_BYTES + 2) / 3) * 4;
+    let max_encoded_len = MAX_SIGNATURE_RECORD_JSON_BYTES.div_ceil(3) * 4;
     if serialized.len() > max_encoded_len {
         return Err(MajikFileError::invalid_input(
             "Majik Signature value exceeds the configured record size limit",
