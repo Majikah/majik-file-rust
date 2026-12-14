@@ -23,8 +23,7 @@ use crate::core::streaming::{
     decrypt_reader_to_writer_with_limits, StreamingDecryptResult, StreamingOptions,
 };
 use crate::core::types::{
-    DecryptCompressionOptions, MajikFileDecryptIdentity, MajikFileEncryptionIdentity,
-    MajikFileRecipient,
+    MajikFileDecryptIdentity, MajikFileEncryptionIdentity, MajikFileRecipient,
 };
 use crate::core::utils::should_compress_mime;
 use crate::core::crypto::zeroize::Zeroizing;
@@ -210,7 +209,7 @@ impl<W: Write> Write for DigestWriter<'_, W> {
 }
 
 struct ChannelWriter {
-    sender: SyncSender<Vec<u8>>,
+    sender: SyncSender<Zeroizing<Vec<u8>>>,
 }
 
 impl Write for ChannelWriter {
@@ -220,7 +219,7 @@ impl Write for ChannelWriter {
         }
         let count = bytes.len().min(PIPE_CHUNK_BYTES);
         self.sender
-            .send(bytes[..count].to_vec())
+            .send(Zeroizing::new(bytes[..count].to_vec()))
             .map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "migration reader closed"))?;
         Ok(count)
     }
@@ -231,16 +230,16 @@ impl Write for ChannelWriter {
 }
 
 struct ChannelReader {
-    receiver: Receiver<Vec<u8>>,
-    current: Vec<u8>,
+    receiver: Receiver<Zeroizing<Vec<u8>>>,
+    current: Zeroizing<Vec<u8>>,
     offset: usize,
 }
 
 impl ChannelReader {
-    fn new(receiver: Receiver<Vec<u8>>) -> Self {
+    fn new(receiver: Receiver<Zeroizing<Vec<u8>>>) -> Self {
         Self {
             receiver,
-            current: Vec::new(),
+            current: Zeroizing::new(Vec::new()),
             offset: 0,
         }
     }
@@ -253,7 +252,6 @@ impl Read for ChannelReader {
         }
 
         while self.offset >= self.current.len() {
-            self.current.zeroize();
             self.current.clear();
             self.offset = 0;
             match self.receiver.recv() {
@@ -271,7 +269,7 @@ impl Read for ChannelReader {
 
 impl Drop for ChannelReader {
     fn drop(&mut self) {
-        self.current.zeroize();
+        self.current.clear();
     }
 }
 
@@ -665,11 +663,9 @@ fn migrate_v1_v2<R: Read + Seek, S: MigrationSink>(
         original_name: parsed.decoded.payload.n().map(str::to_owned),
         mime_type: parsed.decoded.payload.m().map(str::to_owned),
     };
-    let decrypt_options = DecryptCompressionOptions::default();
     let decrypted = decrypt_legacy_whole_buffer_with_limits(
         &parsed.decoded,
         &options.source_identity,
-        &decrypt_options,
         max_bytes,
         max_zstd_window_bytes,
     )?;
@@ -736,7 +732,7 @@ fn migrate_v3<R: Read + Seek + Send, S: MigrationSink>(
         .compression_applied
         .unwrap_or_else(|| should_compress_mime(file.mime_type.as_deref()));
     let mut target_writer = DigestWriter::new(destination);
-    let (sender, receiver) = sync_channel::<Vec<u8>>(PIPE_QUEUE_CHUNKS);
+    let (sender, receiver) = sync_channel::<Zeroizing<Vec<u8>>>(PIPE_QUEUE_CHUNKS);
 
     let (target, decrypted): (MjkbV4ContainerEncryptionResult, StreamingDecryptResult) =
         std::thread::scope(|scope| {
