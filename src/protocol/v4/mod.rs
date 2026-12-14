@@ -23,6 +23,13 @@ pub use crate::core::crypto::transcripts::mjkb_v4::{
     derive_mjkb_v4_recipient_wrapping_key, derive_mjkb_v4_stream_nonce,
     mjkb_v4_initial_suite_is_supported, MjkbV4RecipientTranscriptContext,
 };
+pub use container::{
+    decrypt_mjkb_v4_per_recipient_container, decrypt_mjkb_v4_shared_container,
+    encrypt_mjkb_v4_per_recipient_container, encrypt_mjkb_v4_shared_container,
+    MjkbV4ContainerEncryptOptions, MjkbV4ContainerEncryptionResult,
+    MjkbV4PerRecipientContainerEncryptInput, MjkbV4SharedContainerEncryptInput,
+};
+
 pub use header::{
     encode_mjkb_v4_header, encode_mjkb_v4_metadata, parse_mjkb_v4_header, parse_mjkb_v4_metadata,
     MjkbV4EncodedMetadata, MjkbV4Header, MjkbV4ParsedMetadata, MJKB_V4_HEADER_BYTES, MJKB_V4_MAGIC,
