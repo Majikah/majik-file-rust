@@ -431,7 +431,8 @@ fn effective_limits(options: &MigrationOptions<'_>) -> Result<(u64, u64, u64, u6
     let max_signature_bytes = u64::try_from(options.max_signature_bytes)
         .map_err(|_| MajikFileError::invalid_input("maxSignatureBytes exceeds u64"))?;
     let default_source_limit = max_bytes
-        .checked_add(DEFAULT_SOURCE_OVERHEAD_BYTES)
+        .checked_add(max_bytes / 128)
+        .and_then(|value| value.checked_add(DEFAULT_SOURCE_OVERHEAD_BYTES))
         .and_then(|value| value.checked_add(max_signature_bytes))
         .ok_or_else(|| MajikFileError::invalid_input("maxSourceBytes default overflow"))?;
     let max_source_bytes = options.max_source_bytes.unwrap_or(default_source_limit);
@@ -683,6 +684,7 @@ fn migrate_v1_v2<R: Read + Seek, S: MigrationSink>(
     }
 
     let parsed = parse_mjkb_with_protocol(&body)?;
+    drop(body);
     if parsed.version.as_u8() != version {
         return Err(MajikFileError::format_error(
             "MJKB legacy parser returned a different declared version",
@@ -699,6 +701,7 @@ fn migrate_v1_v2<R: Read + Seek, S: MigrationSink>(
         max_bytes,
         max_zstd_window_bytes,
     )?;
+    drop(parsed);
     let plaintext = Zeroizing::new(decrypted.bytes);
     let file = target_metadata(metadata, options, plaintext.len() as u64);
     let compression_applied = options
