@@ -30,6 +30,7 @@ static V3_HANDLER: MjkbV3ProtocolHandler = MjkbV3ProtocolHandler;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
+/// Wire-version discriminator selected from the fixed MJKB header.
 pub enum MjkbContainerVersion {
     V1 = 1,
     V2 = 2,
@@ -38,18 +39,21 @@ pub enum MjkbContainerVersion {
 }
 
 impl MjkbContainerVersion {
+/// Return the numeric wire-version byte.
     pub const fn as_u8(self) -> u8 {
         self as u8
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Encoding family used by an MJKB metadata payload.
 pub enum MjkbPayloadEncoding {
     Json,
     Cbor,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Recipient distribution layout inferred from a parsed container.
 pub enum MjkbDistributionMode {
     Single,
     Group,
@@ -58,6 +62,7 @@ pub enum MjkbDistributionMode {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Public identity information for one recipient reported by container inspection.
 pub struct MjkbInspectionRecipient {
     pub identity_fingerprint: Option<String>,
     pub identity_public_key: Option<String>,
@@ -66,6 +71,7 @@ pub struct MjkbInspectionRecipient {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Public filename, MIME type, and original-size metadata reported by inspection.
 pub struct MjkbInspectionFile {
     pub name: Option<String>,
     pub mime_type: Option<String>,
@@ -74,6 +80,7 @@ pub struct MjkbInspectionFile {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Compression algorithm and stream parameters reported by inspection.
 pub struct MjkbInspectionCompression {
     pub applied: Option<bool>,
     pub algorithm: Option<String>,
@@ -82,6 +89,7 @@ pub struct MjkbInspectionCompression {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Version-neutral public inspection result; inspection does not authenticate ciphertext.
 pub struct MjkbInspectionResult {
     pub version: MjkbContainerVersion,
     pub payload_encoding: MjkbPayloadEncoding,
@@ -97,6 +105,7 @@ pub struct MjkbInspectionResult {
 }
 
 #[derive(Debug, Clone)]
+/// Parsed legacy protocol envelope selected by the declared wire version.
 pub struct ParsedMjkbProtocol {
     pub version: MjkbProtocolVersion,
     pub decoded: DecodedMjkb,

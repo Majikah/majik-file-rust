@@ -12,14 +12,17 @@ use crate::core::error::{MajikFileError, Result};
 use crate::core::types::{AnyMjkbPayload, DecodedMjkb, MjkbPayload, MjkbPayloadV3};
 use crate::core::utils::base64_to_array;
 
+/// Four-byte binary magic prefix identifying an MJKB container.
 pub const MJKB_MAGIC: [u8; 4] = [0x4d, 0x4a, 0x4b, 0x42]; // "MJKB"
 
 /// magic + version + IV + payload-length field (21 bytes).
 pub const MJKB_HEADER_LEN: usize = 4 + 1 + IV_LENGTH + 4;
 
+/// Return whether a decoded legacy payload contains multiple recipient keys.
 pub fn is_mjkb_group_payload(p: &AnyMjkbPayload) -> bool {
     p.is_group()
 }
+/// Return whether a decoded legacy payload contains one recipient.
 pub fn is_mjkb_single_payload(p: &AnyMjkbPayload) -> bool {
     p.is_single()
 }
@@ -59,6 +62,7 @@ pub fn encode_mjkb(iv: &[u8], payload: &MjkbPayload, ciphertext: &[u8]) -> Resul
 
 // ─── Decode ─────────────────────────────────────────────────────────────────
 
+/// Decode a V1–V3 JSON-backed binary container. V4 uses its CBOR parser.
 pub fn decode_mjkb(raw: &[u8]) -> Result<DecodedMjkb> {
     // +2 == at least 1 byte of payload JSON + 1 byte of ciphertext
     if raw.len() < MJKB_HEADER_LEN + 2 {

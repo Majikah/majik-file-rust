@@ -14,24 +14,29 @@ use crate::core::types::MajikFileRecipient;
 
 // ─── Hashing ────────────────────────────────────────────────────────────────
 
+/// Return the SHA-256 digest of input bytes as lowercase hexadecimal.
 pub fn sha256_hex(data: &[u8]) -> String {
     hex::encode(Sha256::digest(data))
 }
 
+/// Return the SHA-256 digest of input bytes as standard Base64.
 pub fn sha256_base64(data: &[u8]) -> String {
     B64.encode(Sha256::digest(data))
 }
 
+/// Generate a random UUID string for an application record identifier.
 pub fn generate_uuid() -> String {
     Uuid::new_v4().to_string()
 }
 
 // ─── Base64 ─────────────────────────────────────────────────────────────────
 
+/// Encode raw bytes as standard Base64.
 pub fn array_to_base64(bytes: &[u8]) -> String {
     B64.encode(bytes)
 }
 
+/// Decode standard Base64 into owned bytes.
 pub fn base64_to_array(b64: &str) -> Result<Vec<u8>> {
     B64.decode(b64).map_err(|e| {
         MajikFileError::invalid_input(format!("base64_to_array: invalid base64 — {e}"))
@@ -42,6 +47,7 @@ pub fn base64_to_array(b64: &str) -> Result<Vec<u8>> {
 
 const SIZE_UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
 
+/// Format a byte count using human-readable binary units.
 pub fn format_bytes(bytes: u64) -> String {
     if bytes == 0 {
         return "0 B".to_string();
@@ -61,6 +67,7 @@ pub fn format_bytes(bytes: u64) -> String {
 const INLINE_VIEWABLE_PREFIXES: [&str; 4] = ["image/", "video/", "audio/", "text/"];
 const INLINE_VIEWABLE_EXACT: [&str; 2] = ["application/pdf", "application/json"];
 
+/// Return whether a MIME type is permitted for inline viewing.
 pub fn is_mime_type_inline_viewable(mime: Option<&str>) -> bool {
     let Some(mime) = mime.filter(|m| !m.is_empty()) else {
         return false;

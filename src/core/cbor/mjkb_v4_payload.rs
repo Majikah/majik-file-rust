@@ -7,28 +7,43 @@ use super::deterministic_cbor::{
 };
 use crate::core::error::{MajikFileError, Result};
 
+/// MJKB V4 wire-format version byte.
 pub const MJKB_V4_FORMAT_VERSION: u8 = 0x04;
+/// Initial V4 deterministic-CBOR payload schema number.
 pub const MJKB_V4_PAYLOAD_SCHEMA: u64 = 1;
+/// Fixed V4 plaintext chunk size in bytes.
 pub const MJKB_V4_CHUNK_SIZE_BYTES: u32 = 1_048_576;
+/// Maximum number of recipients, including the owner, in one V4 container.
 pub const MJKB_V4_MAX_RECIPIENTS: usize = 33;
+/// Maximum UTF-8 filename size accepted by V4 metadata.
 pub const MJKB_V4_MAX_FILENAME_BYTES: usize = 1_024;
+/// Maximum UTF-8 MIME type size accepted by V4 metadata.
 pub const MJKB_V4_MAX_MIME_TYPE_BYTES: usize = 255;
+/// Maximum UTF-8 account identity field size accepted by V4 metadata.
 pub const MJKB_V4_MAX_IDENTITY_TEXT_BYTES: usize = 256;
+/// Maximum UTF-8 algorithm identifier size accepted by V4 metadata.
 pub const MJKB_V4_MAX_ALGORITHM_ID_BYTES: usize = 128;
+/// Maximum encoded KEM encapsulation size allowed in a V4 recipient entry.
 pub const MJKB_V4_MAX_KEM_ENCAPSULATION_BYTES: usize = 65_536;
+/// Maximum deterministic-CBOR payload length allowed by the V4 header parser.
 pub const MJKB_V4_MAX_PAYLOAD_BYTES: usize = 4_194_304;
+/// Frozen identifier for the initial V4 ML-KEM/HKDF/AES-GCM/Zstandard suite.
 pub const MJKB_V4_SUITE_ID: &str =
     "suite:mjkb-v4-ml-kem-768-hkdf-sha256-aes-256-gcm-sha-256-zstd-chunked-v1";
+/// Registered V4 KEM algorithm identifier.
 pub const MJKB_V4_KEM_ID: &str = "pq:ml-kem-768";
+/// Registered V4 CEK-wrapper authenticated-encryption identifier.
 pub const MJKB_V4_WRAPPING_AEAD_ID: &str = "aead:aes-256-gcm";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Recipient distribution layout encoded in V4 metadata.
 pub enum MjkbV4DistributionMode {
     Shared,
     PerRecipient,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Public file metadata authenticated as part of the V4 container transcript.
 pub struct MjkbV4FileMetadata {
     pub name: Option<String>,
     pub mime_type: Option<String>,
@@ -36,6 +51,7 @@ pub struct MjkbV4FileMetadata {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Recipient-specific authenticated wrapper around the V4 content-encryption key.
 pub struct MjkbV4CekWrapper {
     pub algorithm: String,
     pub nonce: Vec<u8>,
@@ -44,6 +60,7 @@ pub struct MjkbV4CekWrapper {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Recipient identity and KEM encapsulation information stored in V4 metadata.
 pub struct MjkbV4Recipient {
     pub identity_fingerprint: String,
     pub identity_public_key: String,
@@ -54,12 +71,14 @@ pub struct MjkbV4Recipient {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Authenticated stream algorithm and resource parameters stored in V4 metadata.
 pub struct MjkbV4StreamParameters {
     pub compression_applied: bool,
     pub chunk_size: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Complete V4 metadata payload encoded as deterministic CBOR.
 pub struct MjkbV4Payload {
     pub schema_version: u64,
     pub container_id: Vec<u8>,
@@ -89,6 +108,7 @@ fn validate_text(value: &str, label: &str, max_bytes: usize, non_empty: bool) ->
 }
 
 impl MjkbV4Payload {
+/// Validate V4 payload fields, suite identifiers, recipient constraints, and size limits.
     pub fn validate(&self) -> Result<()> {
         if self.schema_version != MJKB_V4_PAYLOAD_SCHEMA {
             return Err(invalid("Unsupported MJKB V4 payload schema version"));
@@ -243,6 +263,7 @@ impl MjkbV4Payload {
         ])
     }
 
+/// Encode the V4 payload using the canonical deterministic-CBOR representation.
     pub fn encode(&self) -> Result<Vec<u8>> {
         self.validate()?;
         encode_deterministic_cbor(
@@ -255,6 +276,7 @@ impl MjkbV4Payload {
         )
     }
 
+/// Decode and validate a V4 deterministic-CBOR payload.
     pub fn decode(bytes: &[u8]) -> Result<Self> {
         let value = decode_deterministic_cbor(
             bytes,

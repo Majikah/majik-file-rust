@@ -29,9 +29,13 @@ use crate::core::types::{
 };
 use crate::core::utils::{array_to_base64, deduplicate_recipients, should_compress_mime};
 
+/// Protocol suite identifier for the V3 compatibility streaming format.
 pub const STREAM_SUITE_V3: &str = "AES-256-GCM-CHUNKED-1";
+/// Default V3 compatibility chunk size in bytes (1 MiB).
 pub const DEFAULT_STREAM_CHUNK_SIZE: usize = 1024 * 1024;
+/// Minimum accepted V3 compatibility chunk size in bytes (64 KiB).
 pub const MIN_STREAM_CHUNK_SIZE: usize = 64 * 1024;
+/// Maximum accepted V3 compatibility chunk size in bytes (8 MiB).
 pub const MAX_STREAM_CHUNK_SIZE: usize = 8 * 1024 * 1024;
 const MANIFEST_LEN: usize = 8 + 8 + 8 + 32;
 const GCM_TAG_LEN: usize = 16;
@@ -40,6 +44,7 @@ const MANIFEST_AAD_DOMAIN: &[u8] = b"MJKB3-MANIFEST";
 
 #[derive(Debug, Clone, Copy, Serialize)]
 #[serde(rename_all = "camelCase")]
+/// Progress snapshot emitted by the V3 compatibility streaming APIs.
 pub struct StreamingProgress {
     pub bytes_processed: u64,
     pub total_bytes: Option<u64>,
@@ -73,6 +78,7 @@ impl<'a> Default for StreamingOptions<'a> {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+/// Byte counts, digest, chunk count, and participant metadata from V3 encryption.
 pub struct StreamingEncryptResult {
     pub original_bytes: u64,
     pub compressed_bytes: u64,
@@ -86,6 +92,7 @@ pub struct StreamingEncryptResult {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+/// Authenticated stream and plaintext metadata returned by V3 decryption.
 pub struct StreamingDecryptResult {
     pub original_bytes: u64,
     pub compressed_bytes: u64,

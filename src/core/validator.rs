@@ -4,6 +4,7 @@
 use crate::core::crypto::constants::{FILE_SCHEMA_VERSION, ML_KEM_PK_LEN, ML_KEM_SK_LEN};
 use crate::core::error::{MajikFileError, Result};
 
+/// Shared validation rules for record metadata, identities, recipients, and size policies.
 pub struct MajikFileValidator;
 
 impl MajikFileValidator {
@@ -24,25 +25,32 @@ impl MajikFileValidator {
         }
     }
 
+/// Return a validation message when the record identifier is absent or blank.
     pub fn check_id(id: Option<&str>) -> Option<String> {
         Self::required(id, "id is required")
     }
+/// Require a non-empty record identifier.
     pub fn assert_id(id: Option<&str>) -> Result<()> {
         Self::check_id(id).map_or(Ok(()), |e| Err(MajikFileError::invalid_input(e)))
     }
+/// Return a validation message when the application user identifier is absent or blank.
     pub fn check_user_id(user_id: Option<&str>) -> Option<String> {
         Self::required(user_id, "userId is required")
     }
+/// Require a non-empty application user identifier.
     pub fn assert_user_id(user_id: Option<&str>) -> Result<()> {
         Self::check_user_id(user_id).map_or(Ok(()), |e| Err(MajikFileError::invalid_input(e)))
     }
+/// Return a validation message when the content hash is absent or blank.
     pub fn check_file_hash(hash: Option<&str>) -> Option<String> {
         Self::required(hash, "file_hash is required")
     }
+/// Return a validation message when legacy IV metadata is absent or blank.
     pub fn check_encryption_iv(iv: Option<&str>) -> Option<String> {
         Self::required(iv, "encryption_iv is required")
     }
 
+/// Return a validation message when a numeric size is negative.
     pub fn check_non_negative_size(size: f64, field_name: &str) -> Option<String> {
         if size >= 0.0 {
             None
@@ -51,6 +59,7 @@ impl MajikFileValidator {
         }
     }
 
+/// Return a validation message when the byte count exceeds a limit and bypass is disabled.
     pub fn check_size_within_limit(
         byte_length: usize,
         limit: usize,
@@ -64,6 +73,7 @@ impl MajikFileValidator {
             ))
         }
     }
+/// Reject a byte count above the configured limit unless bypass is enabled.
     pub fn assert_size_within_limit(byte_length: usize, limit: usize, bypass: bool) -> Result<()> {
         if bypass || byte_length <= limit {
             Ok(())
@@ -71,6 +81,7 @@ impl MajikFileValidator {
             Err(MajikFileError::size_exceeded(byte_length, limit))
         }
     }
+/// Reject empty plaintext input.
     pub fn assert_non_empty_data(byte_length: usize) -> Result<()> {
         if byte_length == 0 {
             Err(MajikFileError::invalid_input("data must not be empty"))
@@ -79,6 +90,7 @@ impl MajikFileValidator {
         }
     }
 
+/// Return a validation message unless the key has the ML-KEM-768 public-key length.
     pub fn check_ml_kem_public_key(pk: Option<&[u8]>, field_name: &str) -> Option<String> {
         match pk {
             Some(p) if p.len() == ML_KEM_PK_LEN => None,
@@ -91,11 +103,13 @@ impl MajikFileValidator {
             )),
         }
     }
+/// Require a correctly sized ML-KEM-768 public key.
     pub fn assert_ml_kem_public_key(pk: Option<&[u8]>, field_name: &str) -> Result<()> {
         Self::check_ml_kem_public_key(pk, field_name)
             .map_or(Ok(()), |e| Err(MajikFileError::invalid_input(e)))
     }
 
+/// Return a validation message unless the key has the ML-KEM-768 secret-key length.
     pub fn check_ml_kem_secret_key(sk: Option<&[u8]>, field_name: &str) -> Option<String> {
         match sk {
             Some(s) if s.len() == ML_KEM_SK_LEN => None,
@@ -108,11 +122,13 @@ impl MajikFileValidator {
             )),
         }
     }
+/// Require a correctly sized ML-KEM-768 secret key.
     pub fn assert_ml_kem_secret_key(sk: Option<&[u8]>, field_name: &str) -> Result<()> {
         Self::check_ml_kem_secret_key(sk, field_name)
             .map_or(Ok(()), |e| Err(MajikFileError::invalid_input(e)))
     }
 
+/// Return a validation message when the additional-recipient count exceeds the maximum.
     pub fn check_recipient_limit(count: usize, max: usize) -> Option<String> {
         if count > max {
             Some(format!(
@@ -122,6 +138,7 @@ impl MajikFileValidator {
             None
         }
     }
+/// Reject an additional-recipient count above the configured maximum.
     pub fn assert_recipient_limit(count: usize, max: usize) -> Result<()> {
         Self::check_recipient_limit(count, max)
             .map_or(Ok(()), |e| Err(MajikFileError::invalid_input(e)))
@@ -137,6 +154,7 @@ impl MajikFileValidator {
             None
         }
     }
+/// Reject a record schema version newer than the supported maximum.
     pub fn assert_schema_version(version: u32, supported_max: u32) -> Result<()> {
         if version > supported_max {
             Err(MajikFileError::unsupported_schema_version(
@@ -147,6 +165,7 @@ impl MajikFileValidator {
             Ok(())
         }
     }
+/// Check a record schema version against the crate's current supported schema.
     pub fn check_current_schema_version(version: u32) -> Option<String> {
         Self::check_schema_version(version, FILE_SCHEMA_VERSION)
     }

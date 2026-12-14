@@ -44,6 +44,7 @@ impl std::fmt::Debug for DecryptCompressionOptions {
 // ─── Signature provider (replaces @majikah/majik-signature) ─────────────────
 
 #[derive(Debug, Clone, Default)]
+/// Signing profile and policy overrides passed to a SignatureProvider.
 pub struct SignOptions {
     pub content_type: Option<String>,
     pub timestamp: Option<String>,
@@ -159,6 +160,7 @@ impl From<&MajikFileIdentity> for MajikFileEncryptionIdentity {
 }
 
 #[derive(Debug, Clone)]
+/// Public identity material for an additional encryption recipient.
 pub struct MajikFileRecipient {
     pub fingerprint: MajikKeyFingerprint,
     pub public_key: MajikKeyAddress,
@@ -177,6 +179,7 @@ pub struct MajikFileDecryptIdentity<'a> {
 }
 
 impl<'a> MajikFileDecryptIdentity<'a> {
+/// Borrow a recipient fingerprint and ML-KEM secret key without copying secret material.
     pub fn new(fingerprint: &'a str, ml_kem_secret_key: &'a [u8]) -> Self {
         Self {
             fingerprint,
@@ -184,6 +187,7 @@ impl<'a> MajikFileDecryptIdentity<'a> {
             public_key: None,
         }
     }
+/// Add the public address used by participant-access checks.
     pub fn with_public_key(mut self, public_key: &'a str) -> Self {
         self.public_key = Some(public_key);
         self
@@ -229,6 +233,7 @@ pub struct MjkbSinglePayloadV1 {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+/// Legacy V1 group-recipient payload decoded from the V1 JSON header.
 pub struct MjkbGroupPayloadV1 {
     pub keys: Vec<MajikFileGroupKey>,
     #[serde(default)]
@@ -241,6 +246,7 @@ pub struct MjkbGroupPayloadV1 {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
+/// Untagged V1 payload shape, either single-recipient or group-recipient.
 pub enum MjkbPayloadV1 {
     Group(MjkbGroupPayloadV1),
     Single(MjkbSinglePayloadV1),
@@ -261,6 +267,7 @@ pub struct MjkbSinglePayloadV2 {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+/// V2 group-recipient payload decoded from the legacy JSON header.
 pub struct MjkbGroupPayloadV2 {
     pub keys: Vec<MajikFileGroupKey>,
     pub n: Option<String>,
@@ -272,6 +279,7 @@ pub struct MjkbGroupPayloadV2 {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
+/// Untagged V2 payload shape, either single-recipient or group-recipient.
 pub enum MjkbPayloadV2 {
     Group(MjkbGroupPayloadV2),
     Single(MjkbSinglePayloadV2),
@@ -297,6 +305,7 @@ pub struct MjkbSinglePayloadV3 {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+/// V3 group-recipient payload with authenticated-stream parameters.
 pub struct MjkbGroupPayloadV3 {
     pub keys: Vec<MajikFileGroupKey>,
     pub n: Option<String>,
@@ -310,45 +319,53 @@ pub struct MjkbGroupPayloadV3 {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
+/// Untagged V3 payload shape, either single-recipient or group-recipient.
 pub enum MjkbPayloadV3 {
     Group(MjkbGroupPayloadV3),
     Single(MjkbSinglePayloadV3),
 }
 
 impl MjkbPayloadV3 {
+    /// Return whether this V3 payload contains multiple recipients.
     pub fn is_group(&self) -> bool {
         matches!(self, Self::Group(_))
     }
+    /// Return the original filename field, if present.
     pub fn n(&self) -> Option<&str> {
         match self {
             Self::Group(p) => p.n.as_deref(),
             Self::Single(p) => p.n.as_deref(),
         }
     }
+    /// Return the MIME type field, if present.
     pub fn m(&self) -> Option<&str> {
         match self {
             Self::Group(p) => p.m.as_deref(),
             Self::Single(p) => p.m.as_deref(),
         }
     }
+    /// Return whether the payload declares compression.
     pub fn z(&self) -> bool {
         match self {
             Self::Group(p) => p.z,
             Self::Single(p) => p.z,
         }
     }
+    /// Return the explicit compression codec identifier, if present.
     pub fn ca(&self) -> Option<&str> {
         match self {
             Self::Group(p) => p.ca.as_deref(),
             Self::Single(p) => p.ca.as_deref(),
         }
     }
+    /// Return the V3 stream chunk size in bytes.
     pub fn chunk_size(&self) -> u32 {
         match self {
             Self::Group(p) => p.chunk_size,
             Self::Single(p) => p.chunk_size,
         }
     }
+    /// Return the V3 authenticated-stream suite identifier.
     pub fn stream_suite(&self) -> &str {
         match self {
             Self::Group(p) => &p.stream_suite,
@@ -368,6 +385,7 @@ pub enum AnyMjkbPayload {
 }
 
 impl AnyMjkbPayload {
+    /// Return whether the decoded payload represents multiple recipients.
     pub fn is_group(&self) -> bool {
         match self {
             Self::V3(p) => p.is_group(),
@@ -375,6 +393,7 @@ impl AnyMjkbPayload {
             _ => false,
         }
     }
+    /// Return whether the decoded payload represents exactly one recipient.
     pub fn is_single(&self) -> bool {
         !self.is_group()
     }
@@ -473,8 +492,11 @@ pub struct MajikFileJson {
     pub signature: Option<String>,
 }
 
+/// Default KEM algorithm identifier used in legacy JSON records.
 pub const DEFAULT_KEM_ALG: &str = CRYPTO_SUITE.kem_alg;
+/// Default content-cipher identifier used in legacy JSON records.
 pub const DEFAULT_CIPHER_ALG: &str = CRYPTO_SUITE.cipher_alg;
+/// Default compression algorithm identifier used by legacy records.
 pub const DEFAULT_COMPRESSION_ALG: &str = COMPRESSION_SUITE.alg;
 
 fn default_kem_alg() -> String {
@@ -495,6 +517,9 @@ pub struct MajikFileDangerousJson {
 
 // ─── CreateOptions ──────────────────────────────────────────────────────────
 
+/// Owned input, identity, recipients, and policy settings for file creation.
+/// 
+/// The default MajikFile::create() writer uses MJKB V4; use create_v2() or create_v3() for compatibility.
 pub struct MajikFileCreateOptions {
     pub data: Vec<u8>,
     pub user_id: String,
@@ -511,6 +536,7 @@ pub struct MajikFileCreateOptions {
 }
 
 impl MajikFileCreateOptions {
+/// Build creation options with an owner identity and default optional settings.
     pub fn new(
         data: Vec<u8>,
         user_id: impl Into<String>,
@@ -535,6 +561,7 @@ impl MajikFileCreateOptions {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+/// Derived display statistics for a legacy JSON-backed file record.
 pub struct MajikFileStats {
     pub id: String,
     pub original_name: Option<String>,
