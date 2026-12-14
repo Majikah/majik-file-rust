@@ -9,6 +9,16 @@
 
 It creates self-contained `.mjkb` files using **ML-KEM-768 (FIPS 203) + AES-256-GCM**, with optional Zstandard compression. Encryption and decryption are offline.
 
+
+## Native Rust CLI
+
+This crate includes an optional native `mjkb` command-line interface. Build or install it with `--features cli`; normal library builds remain free of CLI dependencies. The CLI reads Majik Key `.mjkkey` and JSON accounts, defaults to streaming MJKB V3, and exposes V4 through an explicit `--format v4` option. See [CLI_README.md](CLI_README.md) for installation, commands, passphrase handling and security boundaries.
+
+```bash
+cargo install majik-file --features cli
+mjkb --help
+```
+
 ## Compatibility contract
 
 - New encryption through `MajikFile::create` writes **MJKB v3** (format byte `0x03`).
