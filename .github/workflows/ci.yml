@@ -38,11 +38,13 @@ jobs:
         with:
           components: rustfmt, clippy
 
+
       - uses: Swatinem/rust-cache@v2
 
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --workspace --all-features --locked
+      - run: cargo run --locked --features cli --bin mjkb -- --version
       - run: cargo doc --workspace --no-deps
 
   typescript-cli-interop:
@@ -95,6 +97,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+
       - uses: Swatinem/rust-cache@v2
 
       - name: Cross-decrypt TypeScript and Rust MJKB V4 containers
@@ -107,3 +110,54 @@ jobs:
           MAJIK_FILE_INTEROP_WORKDIR: ${{ runner.temp }}/majik-file-v4-interop/outputs
           MAJIK_FILE_PASSPHRASE: "CI-only-interoperability-passphrase-2026-12-13"
         run: cargo test --locked --test mjkb_v4_typescript_cli_compat -- --ignored --nocapture
+
+      - name: Exercise native mjkb CLI against real Majik Key accounts
+        env:
+          MAJIK_FILE_PASSPHRASE: "CI-only-interoperability-passphrase-2026-12-13"
+          OWNER_KEY: ${{ runner.temp }}/majik-file-v4-interop/owner.mjkkey
+          PARTICIPANT_KEY: ${{ runner.temp }}/majik-file-v4-interop/participant.mjkkey
+          CLI_WORKDIR: ${{ runner.temp }}/majik-file-v4-interop/native-cli
+        run: |
+          mkdir -p "$CLI_WORKDIR"
+          printf 'Native Rust mjkb CLI V3 and V4 end-to-end test.\n' > "$CLI_WORKDIR/source.txt"
+          cargo build --locked --features cli --bin mjkb
+          CLI="$GITHUB_WORKSPACE/target/debug/mjkb"
+
+          "$CLI" --json encrypt "$CLI_WORKDIR/source.txt" --key "$OWNER_KEY" --output "$CLI_WORKDIR/source-v3.mjkb" --overwrite > "$CLI_WORKDIR/v3-encrypt.json"
+          "$CLI" --json inspect "$CLI_WORKDIR/source-v3.mjkb" > "$CLI_WORKDIR/v3-inspect.json"
+          "$CLI" --json validate "$CLI_WORKDIR/source-v3.mjkb" --verify-with "$OWNER_KEY" > "$CLI_WORKDIR/v3-validate.json"
+          "$CLI" --json decrypt "$CLI_WORKDIR/source-v3.mjkb" --key "$OWNER_KEY" --output "$CLI_WORKDIR/v3-plaintext.txt" --overwrite > "$CLI_WORKDIR/v3-decrypt.json"
+          cmp "$CLI_WORKDIR/source.txt" "$CLI_WORKDIR/v3-plaintext.txt"
+
+          "$CLI" --json encrypt "$CLI_WORKDIR/source.txt" --key "$OWNER_KEY" --recipient "$PARTICIPANT_KEY" --format v4 --distribution per-recipient --output "$CLI_WORKDIR/v4-recipients" --overwrite > "$CLI_WORKDIR/v4-encrypt.json"
+
+          node --input-type=module - "$CLI" "$CLI_WORKDIR" <<'NODE'
+          import { readFileSync } from "node:fs";
+          import { spawnSync } from "node:child_process";
+          const [cli, work] = process.argv.slice(2);
+          const result = JSON.parse(readFileSync(work + "/v4-encrypt.json", "utf8"));
+          if (result.ok !== true || result.data.outputs.length !== 2) {
+            throw new Error("Native CLI did not report two per-recipient containers.");
+          }
+          const ownerKey = process.env.OWNER_KEY;
+          const participantKey = process.env.PARTICIPANT_KEY;
+          for (const entry of result.data.outputs) {
+            const key = entry.owner ? ownerKey : participantKey;
+            const output = work + "/plaintext-" + (entry.owner ? "owner" : "participant") + ".txt";
+            const run = spawnSync(cli, [
+              "--json", "decrypt", entry.path, "--key", key,
+              "--output", output, "--overwrite"
+            ], { encoding: "utf8", env: process.env });
+            if (run.status !== 0) {
+              throw new Error("Native CLI recipient decrypt failed: " + run.stderr + "\\n" + run.stdout);
+            }
+            const cmp = spawnSync("cmp", [work + "/source.txt", output]);
+            if (cmp.status !== 0) throw new Error("Native CLI plaintext differs from source.");
+            const validate = spawnSync(cli, [
+              "--json", "validate", entry.path, "--verify-with", key
+            ], { encoding: "utf8", env: process.env });
+            if (validate.status !== 0) {
+              throw new Error("Native CLI V4 validation failed: " + validate.stderr + "\\n" + validate.stdout);
+            }
+          }
+          NODE

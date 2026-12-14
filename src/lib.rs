@@ -4,12 +4,17 @@
 //! chunked AES-256-GCM + Zstandard) in the .mjkb binary format. Pure Rust
 //! port of the @majikah/majik-file TypeScript SDK.
 //!
-//! MJKB V1-V3 remain the active reader/writer surface. The protocol::v4
-//! module exposes the frozen V4 schema, deterministic-CBOR, transcript,
-//! envelope, manifest and record-framing primitives. The public MajikFile
-//! facade continues to write V3 until complete V4 streaming and migration
-//! support is integrated.
+//! MJKB V1âV3 remain the active public reader/writer surface. The protocol::v4
+//! module exposes the frozen V4 schema and explicit low-level container APIs;
+//! V4 is not yet the default MajikFile writer format.
+//!
+//! The optional `cli` feature builds the native `mjkb` command-line tool.
+//! Library consumers do not compile the CLI dependencies unless they enable it.
 
+#[cfg(feature = "cli")]
+pub mod cli;
+#[cfg(feature = "cli")]
+pub mod cli_core;
 pub mod core;
 pub mod majik_file;
 pub mod protocol;
