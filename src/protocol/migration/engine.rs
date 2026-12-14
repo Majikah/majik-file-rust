@@ -1262,14 +1262,8 @@ mod tests {
         let (result, sink) = run_migration(&signed, &owner, None);
         let migrated = result.unwrap();
         assert!(sink.committed);
-        assert_eq!(
-            migrated.provenance.source_artifact_sha256,
-            sha256(&signed)
-        );
-        assert_eq!(
-            migrated.provenance.source_container_sha256,
-            sha256(&source)
-        );
+        assert_eq!(migrated.provenance.source_artifact_sha256, sha256(&signed));
+        assert_eq!(migrated.provenance.source_container_sha256, sha256(&source));
         assert!(migrated.provenance.source_signature.attached);
         assert_eq!(
             migrated.provenance.source_signature.raw_bytes.as_deref(),
