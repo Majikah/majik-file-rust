@@ -185,14 +185,14 @@ The owner is always included as the first recipient. Duplicate recipient fingerp
 
 The fixed header is 21 bytes:
 
-| Offset | Length | Field |
-| ---: | ---: | --- |
-| 0 | 4 | ASCII magic `MJKB` |
-| 4 | 1 | Format version (`0x03` current; `0x02` previous; `0x01` legacy) |
-| 5 | 12 | AES-GCM IV |
-| 17 | 4 | Payload JSON byte length, big-endian uint32 |
-| 21 | N | UTF-8 payload JSON |
-| 21 + N | M | AES-GCM ciphertext, including the 16-byte authentication tag |
+| Offset | Length | Field                                                           |
+| -----: | -----: | --------------------------------------------------------------- |
+|      0 |      4 | ASCII magic `MJKB`                                              |
+|      4 |      1 | Format version (`0x03` current; `0x02` previous; `0x01` legacy) |
+|      5 |     12 | AES-GCM IV                                                      |
+|     17 |      4 | Payload JSON byte length, big-endian uint32                     |
+|     21 |      N | UTF-8 payload JSON                                              |
+| 21 + N |      M | AES-GCM ciphertext, including the 16-byte authentication tag    |
 
 **Previous v2 single-recipient payload (legacy):**
 
@@ -375,19 +375,19 @@ not authenticate the encrypted stream.
 
 ## Main API
 
-| API | Purpose |
-| --- | --- |
-| `MajikFile::create(options)` | Encrypt bytes and create a file instance |
-| `MajikFile::decrypt(source, identity, options)` | Decrypt raw `.mjkb` bytes |
-| `MajikFile::decrypt_with_metadata_from(...)` | Decrypt and return embedded name, MIME type and optional serialized signature |
-| `MajikFile::from_json(json, binary)` | Restore metadata and optionally attach binary bytes |
-| `file.to_json()` | Return metadata only; excludes binary and decrypted plaintext |
-| `file.to_mjkb()` / `file.to_binary_bytes()` | Access the encrypted binary |
-| `file.decrypt_hydrate(identity, options)` | Decrypt and cache plaintext |
-| `file.secure_lock()` | Zeroize and clear cached plaintext |
-| `MajikFile::batch_decrypt(...)` / `batch_lock(...)` | Hydrate or lock multiple instances |
-| `file.get_stats()` | Return size, compression, group and signature metadata |
-| `MajikFile::is_valid_mjkb(bytes)` | Check container structure without decrypting |
+| API                                                 | Purpose                                                                       |
+| --------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `MajikFile::create(options)`                        | Encrypt bytes and create a file instance                                      |
+| `MajikFile::decrypt(source, identity, options)`     | Decrypt raw `.mjkb` bytes                                                     |
+| `MajikFile::decrypt_with_metadata_from(...)`        | Decrypt and return embedded name, MIME type and optional serialized signature |
+| `MajikFile::from_json(json, binary)`                | Restore metadata and optionally attach binary bytes                           |
+| `file.to_json()`                                    | Return metadata only; excludes binary and decrypted plaintext                 |
+| `file.to_mjkb()` / `file.to_binary_bytes()`         | Access the encrypted binary                                                   |
+| `file.decrypt_hydrate(identity, options)`           | Decrypt and cache plaintext                                                   |
+| `file.secure_lock()`                                | Zeroize and clear cached plaintext                                            |
+| `MajikFile::batch_decrypt(...)` / `batch_lock(...)` | Hydrate or lock multiple instances                                            |
+| `file.get_stats()`                                  | Return size, compression, group and signature metadata                        |
+| `MajikFile::is_valid_mjkb(bytes)`                   | Check container structure without decrypting                                  |
 
 The crate also exposes validation, duplicate detection, MIME helpers, `can_decrypt_mjkb()` and signed-binary trailer helpers.
 
@@ -413,14 +413,14 @@ The `tauri_commands` module exposes commands for encryption, decryption, test ke
 
 The persisted metadata contract and `.mjkb` wire format are kept compatible. Host-language and platform integration differ:
 
-| TypeScript | Rust |
-| --- | --- |
-| `Blob`, `Uint8Array` or `ArrayBuffer` inputs | `&[u8]` / `Vec<u8>` |
-| Browser `Blob` output | Borrowed encrypted bytes; clone when ownership is needed |
-| Async WASM Zstandard initialization | Synchronous native Zstandard |
-| Browser Canvas image conversion | Frontend preprocessing or a `MajikFileHooks` implementation |
+| TypeScript                                                                      | Rust                                                                                                              |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `Blob`, `Uint8Array` or `ArrayBuffer` inputs                                    | `&[u8]` / `Vec<u8>`                                                                                               |
+| Browser `Blob` output                                                           | Borrowed encrypted bytes; clone when ownership is needed                                                          |
+| Async WASM Zstandard initialization                                             | Synchronous native Zstandard                                                                                      |
+| Browser Canvas image conversion                                                 | Frontend preprocessing or a `MajikFileHooks` implementation                                                       |
 | `MajikFileEncryptionIdentity` for creation; secret material only for decryption | `MajikFileEncryptionIdentity` for creation; `MajikFileDecryptIdentity` or full `MajikFileIdentity` for decryption |
-| Concrete `MajikSignature` type | Generic `SignatureProvider` abstraction |
+| Concrete `MajikSignature` type                                                  | Generic `SignatureProvider` abstraction                                                                           |
 
 Rust batch decryption is sequential because the crypto work is CPU-bound. Applications can parallelize independent files at the call site when appropriate.
 
@@ -434,13 +434,13 @@ A wrong ML-KEM secret key normally produces a different shared secret rather tha
 
 ## Cryptographic parameters
 
-| Primitive | Parameters |
-| --- | --- |
+| Primitive             | Parameters                                                                |
+| --------------------- | ------------------------------------------------------------------------- |
 | ML-KEM-768 (FIPS 203) | 1184-byte public key, 2400-byte expanded secret key, 1088-byte ciphertext |
-| AES-256-GCM | 32-byte key, 12-byte IV, 16-byte authentication tag |
-| SHA-256 | Original-file hash and public-key fingerprints |
-| Zstandard | Levels 1–22; adaptive caps for large inputs |
-| Randomness | Operating-system CSPRNG |
+| AES-256-GCM           | 32-byte key, 12-byte IV, 16-byte authentication tag                       |
+| SHA-256               | Original-file hash and public-key fingerprints                            |
+| Zstandard             | Levels 1–22; adaptive caps for large inputs                               |
+| Randomness            | Operating-system CSPRNG                                                   |
 
 ## Related projects
 
