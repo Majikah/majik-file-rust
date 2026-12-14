@@ -400,7 +400,7 @@ fn custom_codec_is_stamped_and_required_on_decrypt() {
     let id = test_identity("a");
     let mut o = opts(TEXT, &id);
     o.compressor = Some(Arc::new(XorCodec));
-    let f = MajikFile::create_v3(o).unwrap();
+    let f = MajikFile::create_v2(o).unwrap();
     assert_eq!(f.compression_alg(), Some("xor-test"));
     assert_eq!(
         decode_mjkb(f.to_mjkb().unwrap()).unwrap().payload.ca(),

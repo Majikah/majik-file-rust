@@ -257,7 +257,7 @@ impl MajikFile {
         let MajikFileVersionedCreateOptions {
             file: file_options,
             v4_distribution,
-            v4_options,
+            mut v4_options,
             ..
         } = options;
 
@@ -274,6 +274,13 @@ impl MajikFile {
             MAX_FILE_SIZE_BYTES,
             file_options.bypass_size_limit,
         )?;
+
+        // The regular in-memory facade is capped at 100 MiB. When the caller
+        // explicitly bypasses that limit, allow the V4 stream to use a larger
+        // ceiling unless a stricter one was supplied in the V4 options.
+        if file_options.bypass_size_limit {
+            v4_options.stream.max_bytes.get_or_insert(u64::MAX);
+        }
 
         let mime_type = file_options.mime_type.clone().or_else(|| {
             file_options
