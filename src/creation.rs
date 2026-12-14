@@ -137,7 +137,7 @@ pub struct MajikFileV4CreatedFile {
 pub enum MajikFileCreationResult {
     Legacy {
         format_version: MajikFileFormatVersion,
-        file: MajikFile,
+        file: Box<MajikFile>,
     },
     V4(MajikFileV4CreatedFile),
 }
@@ -154,7 +154,7 @@ impl MajikFileCreationResult {
     /// Borrow the legacy JSON-backed record, or `None` for V4.
     pub fn as_legacy(&self) -> Option<&MajikFile> {
         match self {
-            Self::Legacy { file, .. } => Some(file),
+            Self::Legacy { file, .. } => Some(file.as_ref()),
             Self::V4(_) => None,
         }
     }
@@ -170,7 +170,7 @@ impl MajikFileCreationResult {
     /// Consume the result and return its legacy record, if present.
     pub fn into_legacy(self) -> Option<MajikFile> {
         match self {
-            Self::Legacy { file, .. } => Some(file),
+            Self::Legacy { file, .. } => Some(file.as_ref()),
             Self::V4(_) => None,
         }
     }
@@ -217,7 +217,7 @@ impl MajikFile {
                 let file = Self::create_v2(options.file)?;
                 Ok(MajikFileCreationResult::Legacy {
                     format_version: MajikFileFormatVersion::V2,
-                    file,
+                    file: Box::new(file),
                 })
             }
             MajikFileFormatVersion::V3 => {
