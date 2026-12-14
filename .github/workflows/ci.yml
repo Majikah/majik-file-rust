@@ -119,21 +119,17 @@ jobs:
           CLI_WORKDIR: ${{ runner.temp }}/majik-file-v4-interop/native-cli
         run: |
           mkdir -p "$CLI_WORKDIR"
-          printf 'Native Rust mjkb CLI V3 and V4 end-to-end test.\\n' > "$CLI_WORKDIR/source.txt"
+          printf 'Native Rust mjkb CLI V3 and V4 end-to-end test.\n' > "$CLI_WORKDIR/source.txt"
           cargo build --locked --features cli --bin mjkb
           CLI="$GITHUB_WORKSPACE/target/debug/mjkb"
 
-          "$CLI" --json encrypt "$CLI_WORKDIR/source.txt" --key "$OWNER_KEY" \\
-            --output "$CLI_WORKDIR/source-v3.mjkb" --overwrite > "$CLI_WORKDIR/v3-encrypt.json"
+          "$CLI" --json encrypt "$CLI_WORKDIR/source.txt" --key "$OWNER_KEY" --output "$CLI_WORKDIR/source-v3.mjkb" --overwrite > "$CLI_WORKDIR/v3-encrypt.json"
           "$CLI" --json inspect "$CLI_WORKDIR/source-v3.mjkb" > "$CLI_WORKDIR/v3-inspect.json"
           "$CLI" --json validate "$CLI_WORKDIR/source-v3.mjkb" --verify-with "$OWNER_KEY" > "$CLI_WORKDIR/v3-validate.json"
-          "$CLI" --json decrypt "$CLI_WORKDIR/source-v3.mjkb" --key "$OWNER_KEY" \\
-            --output "$CLI_WORKDIR/v3-plaintext.txt" --overwrite > "$CLI_WORKDIR/v3-decrypt.json"
+          "$CLI" --json decrypt "$CLI_WORKDIR/source-v3.mjkb" --key "$OWNER_KEY" --output "$CLI_WORKDIR/v3-plaintext.txt" --overwrite > "$CLI_WORKDIR/v3-decrypt.json"
           cmp "$CLI_WORKDIR/source.txt" "$CLI_WORKDIR/v3-plaintext.txt"
 
-          "$CLI" --json encrypt "$CLI_WORKDIR/source.txt" --key "$OWNER_KEY" \\
-            --recipient "$PARTICIPANT_KEY" --format v4 --distribution per-recipient \\
-            --output "$CLI_WORKDIR/v4-recipients" --overwrite > "$CLI_WORKDIR/v4-encrypt.json"
+          "$CLI" --json encrypt "$CLI_WORKDIR/source.txt" --key "$OWNER_KEY" --recipient "$PARTICIPANT_KEY" --format v4 --distribution per-recipient --output "$CLI_WORKDIR/v4-recipients" --overwrite > "$CLI_WORKDIR/v4-encrypt.json"
 
           node --input-type=module - "$CLI" "$CLI_WORKDIR" <<'NODE'
           import { readFileSync } from "node:fs";
