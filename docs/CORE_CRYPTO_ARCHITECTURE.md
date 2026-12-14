@@ -50,9 +50,18 @@ zeroizing buffers. Decryption may additionally verify the supplied local public
 identity and KEM public key; all recipient-selection, decapsulation, and wrapper
 authentication failures return one generic decryption error.
 
-This phase does not encode the metadata header, encrypt stream records, decrypt
-the final manifest, or activate V4 through the public MajikFile facade. V1–V3
-behavior and the V3 creation default remain unchanged.
+The complete V4 container orchestration is implemented in
+`protocol/v4/container.rs`. It composes recipient wrapping, deterministic-CBOR
+metadata, the fixed header, and the authenticated stream reader/writer for
+shared and per-recipient containers.
+
+The public `MajikFileV4` facade provides bounded in-memory encryption,
+inspection, and decryption. The existing `MajikFile::decrypt()`,
+`decrypt_with_metadata_from()`, hydration, structural validation, and
+recipient-check paths dispatch V4 containers without changing the V1–V3 JSON
+payload model. The Rust `MajikFile::create()` writer remains V3; callers opt
+into V4 explicitly through `MajikFileV4`. Large objects should use the
+streaming container APIs with transactional output staging.
 
 ## MJKB V4 authenticated streaming
 

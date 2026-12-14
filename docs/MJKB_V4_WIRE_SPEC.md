@@ -7,7 +7,7 @@
 
 This is the byte-level implementation contract for MJKB V4. The TypeScript SDK implements this format and writes it by default through MajikFile.create(). V1, V2, and V3 remain readable through version-specific compatibility handlers. Once V4 is selected from the fixed header version byte, a parse or authentication failure MUST NOT trigger a legacy fallback.
 
-Rust V4 encoding/decoding and byte-for-byte TypeScript/Rust conformance are not yet implemented in this repository. This document defines the wire contract both implementations must follow; it does not claim that the Rust port already conforms.
+The Rust port implements the V4 header, deterministic-CBOR payload, recipient wrapping, authenticated record stream, and shared/per-recipient container orchestration. CI verifies cross-decryption interoperability between the Rust and TypeScript CLIs. The cryptographic suite and byte-level rules below remain normative for both implementations.
 
 Normative terms **MUST**, **MUST NOT**, **SHOULD**, and **MAY** are used as requirements.
 
@@ -159,7 +159,7 @@ When key 0 is false, the encrypted stream contains original bytes. When true, it
 - Mode `1` (per-recipient) has exactly one recipient entry, one CEK, and one stream for that output. Each output has an independent container ID, CEK, encapsulation, wrapper, nonce base, and ciphertext.
 - The owner is an explicit recipient. A per-recipient file MUST NOT contain or disclose other participants.
 
-Phase 4 implements shared mode first. Phase 5 implements per-recipient distribution orchestration; each individual output follows the mode-1 invariant above.
+Rust implements both shared and per-recipient container primitives. Per-recipient distribution orchestration is performed by callers, invoking the one-recipient container operation for each participant; every output follows the mode-1 invariant above.
 
 ## 5. Key schedule and CEK wrapping
 

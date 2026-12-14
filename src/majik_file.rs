@@ -37,6 +37,7 @@ use crate::core::types::*;
 use crate::core::utils::*;
 use crate::core::validator::MajikFileValidator;
 use crate::encrypt_reader_to_writer;
+use crate::majik_file_v4::MajikFileV4;
 use crate::protocol::protocol_dispatcher::decrypt_mjkb_with_protocol;
 
 /// MIME type used when exporting .mjkb bytes.
@@ -653,8 +654,14 @@ impl MajikFile {
         identity: impl Into<MajikFileDecryptIdentity<'a>>,
         options: Option<&DecryptCompressionOptions>,
     ) -> Result<Vec<u8>> {
+        let identity = identity.into();
+        let raw = Self::strip_mjks_trailer(source);
+        if raw.get(4) == Some(&MJKB_VERSION_V4) {
+            return Ok(MajikFileV4::decrypt(raw, identity.into())?.bytes);
+        }
+
         let default = DecryptCompressionOptions::default();
-        let (bytes, _) = Self::decrypt_core(source, &identity.into(), options.unwrap_or(&default))?;
+        let (bytes, _) = Self::decrypt_core(raw, &identity, options.unwrap_or(&default))?;
         Ok(bytes)
     }
 
@@ -665,16 +672,31 @@ impl MajikFile {
         signature_raw: Option<&str>,
         options: Option<&DecryptCompressionOptions>,
     ) -> Result<DecryptedWithMetadata> {
+        let identity = identity.into();
+        let raw = Self::strip_mjks_trailer(source);
+        let signature = signature_raw
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_string);
+
+        if raw.get(4) == Some(&MJKB_VERSION_V4) {
+            let decrypted = MajikFileV4::decrypt(raw, identity.into())?;
+            let file = &decrypted.result.metadata.payload.file;
+            return Ok(DecryptedWithMetadata {
+                bytes: decrypted.bytes,
+                original_name: file.name.clone(),
+                mime_type: file.mime_type.clone(),
+                signature,
+            });
+        }
+
         let default = DecryptCompressionOptions::default();
         let (bytes, payload) =
-            Self::decrypt_core(source, &identity.into(), options.unwrap_or(&default))?;
+            Self::decrypt_core(raw, &identity, options.unwrap_or(&default))?;
         Ok(DecryptedWithMetadata {
             bytes,
             original_name: payload.n().map(str::to_string),
             mime_type: payload.m().map(str::to_string),
-            signature: signature_raw
-                .filter(|s| !s.trim().is_empty())
-                .map(str::to_string),
+            signature,
         })
     }
 
@@ -712,8 +734,7 @@ impl MajikFile {
             .binary
             .as_deref()
             .ok_or_else(MajikFileError::missing_binary)?;
-        let default = DecryptCompressionOptions::default();
-        let (bytes, _) = Self::decrypt_core(bin, &identity.into(), options.unwrap_or(&default))?;
+        let bytes = Self::decrypt(bin, identity, options)?;
         self.decrypted = Some(Zeroizing::new(bytes)); // old value dropped → wiped
         Ok(self)
     }
@@ -833,9 +854,17 @@ impl MajikFile {
 
     /// Peek at a binary's payload to detect group vs single mode.
     pub fn detect_is_group_from_binary(binary: Option<&[u8]>) -> bool {
-        binary
-            .and_then(|b| decode_mjkb(b).ok())
-            .map(|d| d.payload.is_group())
+        let Some(binary) = binary else {
+            return false;
+        };
+        let raw = Self::strip_mjks_trailer(binary);
+        if raw.get(4) == Some(&MJKB_VERSION_V4) {
+            return MajikFileV4::inspect(raw)
+                .map(|metadata| metadata.payload.recipients.len() > 1)
+                .unwrap_or(false);
+        }
+        decode_mjkb(raw)
+            .map(|decoded| decoded.payload.is_group())
             .unwrap_or(false)
     }
 
@@ -1048,6 +1077,10 @@ impl MajikFile {
 
     /// Structural validation beyond the magic-byte check. Does NOT decrypt.
     pub fn is_valid_mjkb(data: &[u8]) -> bool {
+        let data = Self::strip_mjks_trailer(data);
+        if data.get(4) == Some(&MJKB_VERSION_V4) {
+            return crate::protocol::protocol_dispatcher::inspect_mjkb_with_protocol(data).is_ok();
+        }
         if data.len() < 23 || data[..4] != MJKB_MAGIC || !MJKB_SUPPORTED_VERSIONS.contains(&data[4])
         {
             return false;
@@ -1200,6 +1233,32 @@ impl MajikFile {
         options: &CanDecryptMjkbOptions,
     ) -> bool {
         let raw = Self::strip_mjks_trailer(source);
+        if raw.get(4) == Some(&MJKB_VERSION_V4) {
+            let Ok(metadata) = MajikFileV4::inspect(raw) else {
+                return false;
+            };
+            let is_recipient = metadata
+                .payload
+                .recipients
+                .iter()
+                .any(|recipient| recipient.identity_fingerprint == fingerprint);
+            if !is_recipient {
+                return false;
+            }
+            if !options.strict {
+                return true;
+            }
+            return ml_kem_secret_key
+                .map(|secret_key| {
+                    MajikFileV4::decrypt(
+                        raw,
+                        crate::protocol::v4::MjkbV4DecryptIdentity::new(fingerprint, secret_key),
+                    )
+                    .is_ok()
+                })
+                .unwrap_or(false);
+        }
+
         let Ok(decoded) = decode_mjkb(raw) else {
             return false;
         };
