@@ -989,8 +989,49 @@ pub fn run_algorithms() -> CliOutcome<CliResult> {
                 { "version": 3, "read": true, "write": true, "default": true, "description": "Chunked AES-256-GCM with authenticated manifest and streaming Zstandard" },
                 { "version": 4, "read": true, "write": true, "default": false, "description": "Deterministic CBOR metadata, recipient-wrapped CEK and authenticated chunk stream" }
             ],
-            "operations": ["encrypt", "decrypt", "inspect", "validate"],
+            "operations": ["encrypt", "decrypt", "migrate", "inspect", "validate"],
             "identityFormats": [".mjkkey", "Majik Key JSON"],
         }),
     ))
+}
+
+#[cfg(test)]
+mod migration_path_tests {
+    use super::*;
+
+    #[test]
+    fn default_migration_path_replaces_mjkb_extension() {
+        assert_eq!(
+            default_migrated_path(Path::new("archive.mjkb")),
+            PathBuf::from("archive.v4.mjkb")
+        );
+        assert_eq!(
+            default_migrated_path(Path::new("archive.MJKB")),
+            PathBuf::from("archive.v4.mjkb")
+        );
+    }
+
+    #[test]
+    fn default_migration_path_appends_v4_extension_to_other_names() {
+        assert_eq!(
+            default_migrated_path(Path::new("archive.bin")),
+            PathBuf::from("archive.bin.v4.mjkb")
+        );
+    }
+
+    #[test]
+    fn migration_output_cannot_be_the_input_path() {
+        let directory = tempfile::tempdir().unwrap();
+        let input = directory.path().join("source.mjkb");
+        std::fs::write(&input, b"MJKB fixture").unwrap();
+
+        assert!(output_would_replace_input(
+            &input,
+            &directory.path().join("source.mjkb")
+        ));
+        assert!(!output_would_replace_input(
+            &input,
+            &directory.path().join("source.v4.mjkb")
+        ));
+    }
 }
