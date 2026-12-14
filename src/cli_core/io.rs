@@ -275,9 +275,8 @@ impl MjkbV4StagingSink for AtomicOutput {
 
 impl MigrationSink for AtomicOutput {
     fn commit(&mut self) -> FileResult<()> {
-        AtomicOutput::commit(self).map_err(|error| {
-            MajikFileError::legacy_migration_failed(Some(Box::new(error)))
-        })
+        AtomicOutput::commit(self)
+            .map_err(|error| MajikFileError::legacy_migration_failed(Some(Box::new(error))))
     }
 
     fn abort(&mut self) {
