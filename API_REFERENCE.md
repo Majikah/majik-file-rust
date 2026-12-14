@@ -115,6 +115,6 @@ Fallible APIs return the crate's `Result<T>` alias with a `MajikFileError`. The 
 
 ## Optional Tauri API
 
-Enable the `tauri` feature to export `tauri_commands`. Its byte-buffer encryption command and path-based streaming encryption command default to V4. Set `formatVersion: 2` or `3` explicitly for compatibility. Path-based operations keep file contents in native Rust, accept optional cancellation `operationId` values, and publish staged output only after successful finalization.
+Enable the `tauri` feature to export `tauri_commands`. The byte-buffer encryption command defaults to V4 and accepts explicit V2/V3 compatibility formats. The path-based streaming command defaults to V4 and supports explicit V3 compatibility; V2 remains a whole-buffer legacy format and is not a path-encryption option. Path-based operations keep file contents in native Rust, accept optional cancellation `operationId` values, and publish staged output only after successful finalization.
 
 See [CLI_REFERENCE.md](CLI_REFERENCE.md) for the native executable.

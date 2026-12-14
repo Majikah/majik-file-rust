@@ -412,7 +412,8 @@ pub struct StreamingEncryptRequest {
     pub chunk_size: Option<usize>,
     #[serde(default)]
     pub max_bytes: Option<u64>,
-    /// Defaults to V4. Set V2 or V3 only for compatibility consumers.
+    /// Defaults to V4. V3 is available as a compatibility path format.
+    /// V2 path encryption is not supported by this streaming command.
     #[serde(default)]
     pub format_version: Option<u8>,
     /// Optional client-generated ID used by cmd_cancel_file_operation.
