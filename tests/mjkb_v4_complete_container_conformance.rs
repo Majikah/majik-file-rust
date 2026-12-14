@@ -190,7 +190,7 @@ fn rejects_wrapper_data_manifest_and_trailing_byte_tampering_without_publishing_
     let root = fixture();
     let vector = &root["completeContainer"];
     let mut seed = hex_bytes(&vector["identity"]["kemKeySeedHex"]);
-    let identity = deterministic_identity(vector, &mut seed);
+    let identity = deterministic_identity(vector, &mut seed, true);
     seed.fill(0);
 
     let container = hex_bytes(&vector["containerHex"]);
