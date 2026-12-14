@@ -18,6 +18,10 @@ use crate::core::streaming::{
 use crate::core::types::{MajikFileDecryptIdentity, MajikFileEncryptionIdentity, MjkbPayloadV3};
 use crate::core::utils::{infer_mime_type_from_filename, sha256_hex, should_compress_mime};
 use crate::majik_file::MajikFile;
+use crate::protocol::migration::{
+    migrate_to_v4, MigrationMetadataIntegrity, MigrationOptions, MigrationSignatureScope,
+    MigrationSignatureVerification,
+};
 use crate::protocol::v4::{
     decrypt_mjkb_v4_per_recipient_container, decrypt_mjkb_v4_shared_container,
     encrypt_mjkb_v4_per_recipient_container, encrypt_mjkb_v4_shared_container,
@@ -30,11 +34,14 @@ use zeroize::Zeroizing;
 
 use super::errors::{CliError, CliOutcome};
 use super::io::{
-    file_len, mjkb_body_len, open_readonly, read_prefix_at, AtomicOutput, MAX_LEGACY_BUFFER_BYTES,
-    MAX_METADATA_BYTES,
+    file_len, mjkb_body_len, open_readonly, read_prefix_at, resolve_cli_path, AtomicOutput,
+    MAX_LEGACY_BUFFER_BYTES, MAX_METADATA_BYTES,
 };
 use super::key::{load_key_file, to_decryption_identity, to_encryption_identity, to_recipient};
-use super::types::{CliResult, DecryptArgs, Distribution, EncryptArgs, OutputFormat, ValidateArgs};
+use super::types::{
+    CliResult, DecryptArgs, Distribution, EncryptArgs, MigrateArgs, MigrationTargetFormat,
+    OutputFormat, ValidateArgs,
+};
 
 const MJKB_MAGIC: &[u8; 4] = b"MJKB";
 const V3_HEADER_BYTES: usize = 21;
@@ -291,6 +298,43 @@ fn default_encrypted_path(input: &Path) -> PathBuf {
     let mut name = input.as_os_str().to_os_string();
     name.push(".mjkb");
     PathBuf::from(name)
+}
+
+fn default_migrated_path(input: &Path) -> PathBuf {
+    let filename = input
+        .file_name()
+        .unwrap_or_else(|| std::ffi::OsStr::new("encrypted-file"));
+    let is_mjkb = input
+        .extension()
+        .and_then(std::ffi::OsStr::to_str)
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("mjkb"));
+    let base = if is_mjkb {
+        input.file_stem().unwrap_or(filename).to_os_string()
+    } else {
+        filename.to_os_string()
+    };
+    let mut migrated_name = base;
+    migrated_name.push(".v4.mjkb");
+    input.parent().unwrap_or(Path::new("")).join(migrated_name)
+}
+
+fn output_would_replace_input(input: &Path, output: &Path) -> bool {
+    let input_absolute = resolve_cli_path(input);
+    let output_absolute = resolve_cli_path(output);
+    if input_absolute == output_absolute {
+        return true;
+    }
+
+    let Ok(input_canonical) = std::fs::canonicalize(&input_absolute) else {
+        return false;
+    };
+    let Some(output_name) = output_absolute.file_name() else {
+        return false;
+    };
+    let output_parent = output_absolute.parent().unwrap_or(Path::new("."));
+    std::fs::canonicalize(output_parent)
+        .map(|parent| parent.join(output_name) == input_canonical)
+        .unwrap_or(false)
 }
 
 fn default_decrypted_path(input: &Path) -> PathBuf {
@@ -694,6 +738,122 @@ impl MjkbV4StagingSink for DiscardSink {
     fn abort(&mut self, _reason: &MajikFileError) {
         self.aborted = true;
     }
+}
+
+/// Migrate a predecessor MJKB file to an authenticated V4 container.
+pub fn run_migrate(args: &MigrateArgs) -> CliOutcome<CliResult> {
+    match args.target_format {
+        MigrationTargetFormat::V4 => {}
+    }
+
+    let mut source_file = open_readonly(&args.input)?;
+    let source_size = source_file.metadata()?.len();
+    if source_size == 0 {
+        return Err(CliError::operation("Cannot migrate an empty file."));
+    }
+
+    let output_path = args
+        .output
+        .clone()
+        .unwrap_or_else(|| default_migrated_path(&args.input));
+    if output_would_replace_input(&args.input, &output_path) {
+        return Err(CliError::usage(
+            "Migration output must differ from the source file; choose a separate --output path.",
+        ));
+    }
+
+    let mut source_key = load_key_file(&args.source_key)?;
+    // Capture the public source identity before to_decryption_identity locks
+    // the account again. By default, the same account owns the V4 result.
+    let source_public_identity = to_encryption_identity(&source_key)?;
+    let source_identity = to_decryption_identity(&mut source_key, args.passphrase_stdin)?;
+    drop(source_key);
+
+    let target_identity = if let Some(target_key_path) = &args.target_key {
+        let target_key = load_key_file(target_key_path)?;
+        to_encryption_identity(&target_key)?
+    } else {
+        source_public_identity
+    };
+
+    let mut recipients = Vec::with_capacity(args.recipients.len());
+    let mut seen = HashSet::new();
+    seen.insert(target_identity.fingerprint.clone());
+    for path in &args.recipients {
+        let key = load_key_file(path)?;
+        let recipient = to_recipient(&key)?;
+        if seen.insert(recipient.fingerprint.clone()) {
+            recipients.push(recipient);
+        }
+    }
+
+    let mut output = AtomicOutput::new(&output_path, args.overwrite)?;
+    let mut options = MigrationOptions::new(
+        MajikFileDecryptIdentity::from(&source_identity),
+        &target_identity,
+    );
+    options.recipients = &recipients;
+    options.max_bytes = args.max_bytes;
+
+    let migrated = match migrate_to_v4(&mut source_file, &mut output, &options) {
+        Ok(result) => result,
+        Err(error) => {
+            output.abort();
+            return Err(CliError::operation(format!("Migration failed: {error}")));
+        }
+    };
+
+    let provenance = &migrated.provenance;
+    let metadata_integrity = match provenance.source_metadata_integrity {
+        MigrationMetadataIntegrity::AuthenticatedBySourceAead => "authenticated-by-source-aead",
+        MigrationMetadataIntegrity::NotAuthenticatedBySourceAead => {
+            "not-authenticated-by-source-aead"
+        }
+    };
+    let signature_verification = match provenance.source_signature.verification {
+        MigrationSignatureVerification::NotVerified => "not-verified",
+    };
+    let signature_scope = match provenance.source_signature.scope {
+        MigrationSignatureScope::SourceContainerOnly => "source-container-only",
+    };
+    let signature_raw_bytes_sha256 = provenance
+        .source_signature
+        .raw_bytes
+        .as_deref()
+        .map(sha256_hex);
+
+    Ok(CliResult::success(
+        "migrate",
+        format!(
+            "Authenticated MJKB V{} and atomically published a new MJKB V4 container.",
+            provenance.source_version
+        ),
+        serde_json::json!({
+            "sourceVersion": provenance.source_version,
+            "targetVersion": provenance.target_version,
+            "output": output.target().display().to_string(),
+            "originalBytes": migrated.target.stream.original_bytes,
+            "dataChunks": migrated.target.stream.data_chunk_count,
+            "contentDigest": hex::encode(migrated.target.stream.content_digest),
+            "sourceDecryptionAuthenticated": provenance.source_decryption_authenticated,
+            "sourceMetadataIntegrity": metadata_integrity,
+            "provenance": {
+                "sourceArtifactSha256": hex::encode(provenance.source_artifact_sha256),
+                "sourceContainerSha256": hex::encode(provenance.source_container_sha256),
+                "sourcePlaintextSha256": hex::encode(provenance.source_plaintext_sha256),
+                "targetContainerSha256": hex::encode(provenance.target_container_sha256),
+            },
+            "sourceSignature": {
+                "attached": provenance.source_signature.attached,
+                "verification": signature_verification,
+                "scope": signature_scope,
+                "rawBytesSha256": signature_raw_bytes_sha256,
+            },
+            "targetOwnerFingerprint": target_identity.fingerprint,
+            "additionalRecipients": recipients.len(),
+            "sourceBytes": source_size,
+        }),
+    ))
 }
 
 pub fn run_inspect(args: &super::types::InspectArgs) -> CliOutcome<CliResult> {
