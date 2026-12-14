@@ -16,8 +16,7 @@ use crate::core::streaming::{
     decrypt_reader_to_writer, encrypt_reader_to_writer, StreamingOptions,
 };
 use crate::core::types::{
-    AnyMjkbPayload, MajikFileDecryptIdentity, MajikFileEncryptionIdentity, MajikFileRecipient,
-    MjkbPayloadV3,
+    MajikFileDecryptIdentity, MajikFileEncryptionIdentity, MjkbPayloadV3,
 };
 use crate::core::utils::{infer_mime_type_from_filename, sha256_hex, should_compress_mime};
 use crate::majik_file::MajikFile;
@@ -185,7 +184,7 @@ fn inspect_v3(file: &mut File, body_len: u64, signature_attached: bool) -> CliOu
 
 fn inspect_legacy(file: &mut File, path: &Path, body_len: u64, signature_attached: bool) -> CliOutcome<ContainerInfo> {
     let bytes = read_body(file, body_len, MAX_LEGACY_BUFFER_BYTES, path)?;
-    let decoded = majik_file::decode_mjkb(&bytes)
+    let decoded = crate::core::mjkb_codec::decode_mjkb(&bytes)
         .map_err(|error| CliError::operation(error.to_string()))?;
     if decoded.version != MJKB_VERSION_LEGACY && decoded.version != MJKB_VERSION {
         return Err(CliError::operation(format!("Unsupported MJKB version {}.", decoded.version)));
@@ -207,6 +206,7 @@ fn inspect_legacy(file: &mut File, path: &Path, body_len: u64, signature_attache
 
 fn inspect_path(path: &Path) -> CliOutcome<ContainerInfo> {
     let mut file = open_readonly(path)?;
+    let total_size = file.metadata()?.len();
     let (body_len, signature_attached) = mjkb_body_len(&mut file)?;
     if body_len < 5 {
         return Err(CliError::operation("Input is too short to be an MJKB container."));
@@ -556,8 +556,8 @@ impl DiscardSink {
     fn new() -> Self { Self { committed: false, aborted: false } }
 }
 impl MjkbV4StagingSink for DiscardSink {
-    fn write(&mut self, _bytes: &[u8]) -> majik_file::core::error::Result<()> { Ok(()) }
-    fn commit(&mut self) -> majik_file::core::error::Result<()> { self.committed = true; Ok(()) }
+    fn write(&mut self, _bytes: &[u8]) -> crate::core::error::Result<()> { Ok(()) }
+    fn commit(&mut self) -> crate::core::error::Result<()> { self.committed = true; Ok(()) }
     fn abort(&mut self, _reason: &MajikFileError) { self.aborted = true; }
 }
 
