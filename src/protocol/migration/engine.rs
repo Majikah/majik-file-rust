@@ -713,7 +713,7 @@ fn migrate_v1_v2<R: Read + Seek, S: MigrationSink>(
     hashes: SourceHashes,
     limits: MigrationLimits,
 ) -> Result<MigrationResult> {
-    let parsed = {
+    let (metadata, decrypted) = {
         let body = read_v1_v2_body(source, envelope.container_len, limits.max_source_bytes)?;
         if body.len() < MJKB_HEADER_LEN + 2 {
             return Err(MajikFileError::format_error(
@@ -746,15 +746,14 @@ fn migrate_v1_v2<R: Read + Seek, S: MigrationSink>(
                 None,
             ));
         }
-        parse_mjkb_with_protocol(&body)?
-    };
-    if parsed.version.as_u8() != version {
-        return Err(MajikFileError::format_error(
-            "MJKB legacy parser returned a different declared version",
-        ));
-    }
 
-    let (metadata, decrypted) = {
+        let parsed = parse_mjkb_with_protocol(&body)?;
+        if parsed.version.as_u8() != version {
+            return Err(MajikFileError::format_error(
+                "MJKB legacy parser returned a different declared version",
+            ));
+        }
+
         let metadata = SourceMetadata {
             original_name: parsed.decoded.payload.n().map(str::to_owned),
             mime_type: parsed.decoded.payload.m().map(str::to_owned),
