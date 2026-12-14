@@ -7,7 +7,7 @@
 
 **Platform-agnostic post-quantum file encryption** for the Majikah ecosystem. This crate is the Rust port of [`@majikah/majik-file`](https://github.com/Majikah/majik-file). The TypeScript implementation is the behavioral and wire-format source of truth.
 
-It creates self-contained `.mjkb` files using **ML-KEM-768 (FIPS 203) + AES-256-GCM**, with optional Zstandard compression. Encryption and decryption are offline.
+It reads MJKB V1–V4 containers and provides explicit V4 shared/per-recipient encryption APIs alongside the V1–V3 compatibility surface. The Rust `MajikFile::create()` convenience writer intentionally remains on V3; use `MajikFileV4` to opt into V4. Encryption and decryption are offline and use **ML-KEM-768 (FIPS 203) + AES-256-GCM**, with optional Zstandard compression.
 
 
 ## Native Rust CLI
@@ -24,7 +24,7 @@ mjkb --help
 - New encryption through `MajikFile::create` writes **MJKB v3** (format byte `0x03`).
 - New reader/writer streaming APIs also write **MJKB v3**.
 - `MajikFile::create_v2` is available as an explicit compatibility option for older consumers; custom legacy compression codecs currently use this v2 path.
-- Existing **MJKB v1** and **MJKB v2** files remain readable. Decryption detects the version from the binary header.
+- Existing **MJKB v1**, **MJKB v2**, and **MJKB v4** files remain readable. The version-aware `MajikFile::decrypt()` facade dispatches V1–V4 without retrying another version after a failure. V4 metadata is CBOR and is exposed through `MajikFileV4`, not coerced into the legacy JSON payload model.
 - The JSON record schema is independent of the binary version. Current records use `schema_version: 1`; an absent schema-version field is interpreted as legacy schema `0`.
 - Legacy JSON records may omit `kem_alg` and `cipher_alg`. All pre-existing records used `ML-KEM-768` and `AES-256-GCM`, so Rust deserialization restores these historical defaults before file or nested stamp-row hydration.
 - The binary is authoritative for the format version, IV, compression flag/algorithm and streaming parameters. The JSON record contains metadata, not the encrypted binary.
@@ -190,6 +190,49 @@ let plaintext = restored.decrypt_binary(&identity, None)?;
 When deserializing a legacy JSON row, missing `schema_version` becomes the internal legacy marker `0`; missing crypto-suite identifiers become `ML-KEM-768` and `AES-256-GCM`. This includes nested `fileJson` objects in persisted signature-stamp records because they use the same `MajikFileJson` model.
 
 A schema version newer than this crate supports returns `UnsupportedSchemaVersion`. Metadata can be restored without a binary, but binary-dependent methods return `MissingBinary` until one is attached.
+
+## Explicit MJKB V4 public API
+
+Rust exposes `MajikFileV4` as the bounded in-memory facade for V4. Existing
+`MajikFile::create()` and `MajikFile::create_v2()` behavior is unchanged;
+new Rust `MajikFile::create()` output remains V3 for compatibility.
+
+```rust
+use majik_file::{
+    MajikFile, MajikFileV4,
+    core::cbor::mjkb_v4_payload::MjkbV4FileMetadata,
+    protocol::v4::MjkbV4ContainerEncryptOptions,
+};
+
+// owner and recipients contain public identity material only.
+let encrypted = MajikFileV4::encrypt_shared(
+    plaintext,
+    &owner_public_identity,
+    &additional_recipients,
+    MjkbV4FileMetadata {
+        name: Some("report.pdf".into()),
+        mime_type: Some("application/pdf".into()),
+        original_size: plaintext.len() as u64,
+    },
+    MjkbV4ContainerEncryptOptions::default(),
+)?;
+
+let recovered = MajikFile::decrypt(&encrypted.binary, &recipient_identity, None)?;
+```
+
+Use `MajikFileV4::encrypt_per_recipient()` to create one independent V4
+container for a single recipient. Call it separately for each participant
+when building a distribution set. `MajikFileV4::decrypt()` selects the V4
+shared or per-recipient reader from the container metadata and returns
+plaintext only after authentication and final-manifest validation.
+
+The in-memory facade defaults to the crate's 100 MiB file-size ceiling.
+Applications handling larger content should use the streaming functions
+`encrypt_mjkb_v4_shared_container`, `encrypt_mjkb_v4_per_recipient_container`,
+`decrypt_mjkb_v4_shared_container`, and
+`decrypt_mjkb_v4_per_recipient_container` with a transactional staging sink.
+Structural inspection is available through `MajikFileV4::inspect()`; it does
+not authenticate the encrypted stream.
 
 ## Main API
 

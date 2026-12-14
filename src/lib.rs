@@ -17,6 +17,7 @@ pub mod cli;
 pub mod cli_core;
 pub mod core;
 pub mod majik_file;
+pub mod majik_file_v4;
 pub mod protocol;
 #[cfg(feature = "tauri")]
 pub mod tauri_commands;
@@ -30,5 +31,6 @@ pub use crate::core::types::*;
 pub use crate::core::utils::*;
 pub use crate::core::validator::*;
 pub use crate::majik_file::*;
+pub use crate::majik_file_v4::*;
 pub use crate::protocol::v4::*;
 pub use crate::protocol::*;

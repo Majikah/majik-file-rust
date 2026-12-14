@@ -5,9 +5,9 @@
 **Suite:** `suite:mjkb-v4-ml-kem-768-hkdf-sha256-aes-256-gcm-sha-256-zstd-chunked-v1`  
 **Stream profile:** `stream:aes-256-gcm-chunked-v1`
 
-This is the byte-level implementation contract for MJKB V4. The TypeScript SDK implements this format and writes it by default through MajikFile.create(). V1, V2, and V3 remain readable through version-specific compatibility handlers. Once V4 is selected from the fixed header version byte, a parse or authentication failure MUST NOT trigger a legacy fallback.
+This is the byte-level implementation contract for MJKB V4. The TypeScript SDK writes this format by default through `MajikFile.create()`; the Rust SDK provides explicit V4 creation through `MajikFileV4` while retaining its V3 `MajikFile::create()` default. Both SDKs retain version-specific V1–V3 compatibility readers. Once V4 is selected from the fixed header version byte, a parse or authentication failure MUST NOT trigger a legacy fallback.
 
-Rust V4 encoding/decoding and byte-for-byte TypeScript/Rust conformance are not yet implemented in this repository. This document defines the wire contract both implementations must follow; it does not claim that the Rust port already conforms.
+The Rust port implements the V4 header, deterministic-CBOR payload, recipient wrapping, authenticated record stream, and shared/per-recipient container orchestration. CI verifies cross-decryption interoperability between the Rust and TypeScript CLIs. The cryptographic suite and byte-level rules below remain normative for both implementations.
 
 Normative terms **MUST**, **MUST NOT**, **SHOULD**, and **MAY** are used as requirements.
 
@@ -159,7 +159,7 @@ When key 0 is false, the encrypted stream contains original bytes. When true, it
 - Mode `1` (per-recipient) has exactly one recipient entry, one CEK, and one stream for that output. Each output has an independent container ID, CEK, encapsulation, wrapper, nonce base, and ciphertext.
 - The owner is an explicit recipient. A per-recipient file MUST NOT contain or disclose other participants.
 
-Phase 4 implements shared mode first. Phase 5 implements per-recipient distribution orchestration; each individual output follows the mode-1 invariant above.
+Rust implements both shared and per-recipient container primitives. Per-recipient distribution orchestration is performed by callers, invoking the one-recipient container operation for each participant; every output follows the mode-1 invariant above.
 
 ## 5. Key schedule and CEK wrapping
 
@@ -299,9 +299,9 @@ The reader MUST enforce protocol limits and caller-configured lower limits for i
 - Duplicate recipient identities or KEM public-key fingerprints are invalid.
 - The owner is an explicit recipient, not an implicit decryptor.
 
-## 11. TypeScript/Rust conformance vectors
+## 11. TypeScript/Rust conformance vectors and release gates
 
-Before V4 writing is enabled, the repositories MUST contain executable, shared vectors for:
+Before claiming full cross-implementation conformance or changing the Rust default writer to V4, the repositories MUST contain executable, shared vectors for:
 
 1. Schema-1 CBOR bytes (null metadata, one/multiple recipients, integer and size boundaries).
 2. KEM public-key fingerprint preimage and digest.
@@ -318,13 +318,13 @@ TypeScript MUST encode bytes Rust decodes, and Rust MUST encode bytes TypeScript
 
 Format byte `0x04`, payload schema 1, and the suite/stream identifiers above are immutable once accepted. Changes to record layout, nonce schedule, AAD transcript, manifest schema, deterministic CBOR profile, or key schedule MUST NOT silently reuse these identifiers. Wire-incompatible changes require a new MJKB format version. A separately versioned suite/stream profile is allowed only when the container framing and schema remain compatible and readers can unambiguously dispatch it.
 
-The TypeScript V4 writer, reader, and executable test vectors are implemented. Rust V4 parity, shared cross-language conformance vectors, provenance-backed historical fixtures, and independent cryptographic review remain outstanding release gates. Do not describe the two language implementations as interoperable until both directions and malformed-input parity are exercised against shared fixtures.
+Both implementations provide V4 writers and readers. CI currently exercises bidirectional cross-decryption through the TypeScript and Rust CLIs using generated containers. Shared deterministic known-answer vectors, malformed-input parity against common fixtures, provenance-backed historical fixtures, and independent cryptographic review remain outstanding release gates. Passing cross-decryption tests is evidence of interoperability for the exercised paths, not proof of complete specification conformance.
 
 
 ## 13. Receiver-side resource policy and counter exhaustion
 
 The V4 wire format uses unsigned 64-bit fields for original and transformed byte counts. These field widths are not a recommendation to accept arbitrarily large plaintext. A receiver MUST apply local resource limits appropriate to its storage quota, memory budget, and trust boundary.
 
-The TypeScript in-memory `MajikFile.decrypt()` facade defaults to a 100 MiB plaintext ceiling. The composable streaming API accepts caller-supplied `maxBytes` and `maxTransformedBytes`; applications SHOULD set these values for every untrusted input. `maxExpansionRatio` is an optional additional decompression-bomb policy, not a replacement for an absolute output limit. The TypeScript Zstandard window ceiling defaults to 128 MiB and may be lowered by the caller. The manifest's authenticated original size is an equality check against observed output, not permission to allocate that size eagerly.
+The TypeScript in-memory `MajikFile.decrypt()` and Rust in-memory `MajikFileV4::decrypt()` facades default to a 100 MiB plaintext ceiling. The composable streaming APIs accept caller-supplied `maxBytes` and `maxTransformedBytes`; applications SHOULD set these values for every untrusted input. `maxExpansionRatio` is an optional additional decompression-bomb policy, not a replacement for an absolute output limit. The TypeScript Zstandard window ceiling defaults to 128 MiB and may be lowered by the caller. The manifest's authenticated original size is an equality check against observed output, not permission to allocate that size eagerly.
 
 The 64-bit record index field carries an unsigned 32-bit counter value. The final-manifest counter is reserved from the same sequence. At most (2^{32}-1) data records are permitted: data counters range from 0 through (2^{32}-2), and the final manifest uses counter (2^{32}-1). Implementations MUST reject any additional data record or counter wrap and MUST NOT reuse a nonce under the same CEK.
