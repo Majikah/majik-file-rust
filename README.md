@@ -582,6 +582,8 @@ Developed by **Josef Elijah Fabian (Zelijah)** | [Majikah Solutions OPC](https:/
 - **Business Email**: [business@thezelijah.world](mailto:business@thezelijah.world)
 - **Official Website**: [https://www.thezelijah.world](https://www.thezelijah.world)
 
-## Rust/TypeScript parity roadmap
+## Rust/TypeScript parity status
 
-The Rust crate has substantial MJKB V4 protocol interoperability with the TypeScript SDK. Public API, migration, signing, Majik Key conversion, CLI, and Tauri parity are being tracked separately from the wire-format work. See the [Rust/TypeScript SDK parity master plan](docs/RUST_TYPESCRIPT_PARITY_MASTERPLAN.md) for the current baseline, scope, acceptance criteria, and PR sequence. Browser/WASM integration is explicitly out of scope for that initiative.
+Native Rust/TypeScript V4 interoperability now covers shared and per-recipient containers in both directions, including raw and compressed inputs. The Rust SDK intentionally retains its V3 creation default while V4 remains explicit in the current 1.x line.
+
+See the [capability matrix](docs/RUST_TYPESCRIPT_CAPABILITY_MATRIX.md) for tested feature coverage and API differences, the [release-readiness note](docs/RUST_RELEASE_READINESS.md) for open release gates, and the [parity master plan](docs/RUST_TYPESCRIPT_PARITY_MASTERPLAN.md) for acceptance criteria. Browser/WASM integration remains out of scope.
