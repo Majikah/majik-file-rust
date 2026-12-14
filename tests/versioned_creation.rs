@@ -4,8 +4,8 @@ use majik_file::{
     core::cbor::mjkb_v4_payload::MjkbV4DistributionMode,
     core::types::{MajikFileCreateOptions, MajikFileIdentity, MajikFileRecipient},
     protocol::v4::MjkbV4ContainerEncryptOptions,
-    MajikFile, MajikFileCreationResult, MajikFileFormatVersion,
-    MajikFileVersionedCreateOptions, MajikFileV4,
+    MajikFile, MajikFileCreationResult, MajikFileFormatVersion, MajikFileV4,
+    MajikFileVersionedCreateOptions,
 };
 use majik_key::generate_ml_kem_keypair;
 
@@ -39,11 +39,8 @@ fn explicit_v2_and_v3_creation_keep_the_legacy_record_surface() {
     let owner = make_identity("legacy");
     let plaintext = b"version-aware legacy compatibility".repeat(4);
 
-    let v2 = MajikFile::create_with_format(
-        options(&plaintext, &owner),
-        MajikFileFormatVersion::V2,
-    )
-    .unwrap();
+    let v2 = MajikFile::create_with_format(options(&plaintext, &owner), MajikFileFormatVersion::V2)
+        .unwrap();
     assert_eq!(v2.wire_version(), 0x02);
     let v2_file = v2.as_legacy().expect("V2 must return a legacy record");
     assert_eq!(v2_file.to_mjkb().unwrap()[4], 0x02);
@@ -52,11 +49,8 @@ fn explicit_v2_and_v3_creation_keep_the_legacy_record_surface() {
         plaintext
     );
 
-    let v3 = MajikFile::create_with_format(
-        options(&plaintext, &owner),
-        MajikFileFormatVersion::V3,
-    )
-    .unwrap();
+    let v3 = MajikFile::create_with_format(options(&plaintext, &owner), MajikFileFormatVersion::V3)
+        .unwrap();
     assert_eq!(v3.wire_version(), 0x03);
     let v3_file = v3.as_legacy().expect("V3 must return a legacy record");
     assert_eq!(v3_file.to_mjkb().unwrap()[4], 0x03);
@@ -98,7 +92,10 @@ fn explicit_v4_shared_creation_returns_native_metadata_and_round_trips() {
     assert_eq!(metadata.payload.mode, MjkbV4DistributionMode::Shared);
     assert_eq!(metadata.payload.recipients.len(), 2);
     assert_eq!(metadata.payload.file.original_size, plaintext.len() as u64);
-    assert_eq!(metadata.payload.file.mime_type.as_deref(), Some("text/plain"));
+    assert_eq!(
+        metadata.payload.file.mime_type.as_deref(),
+        Some("text/plain")
+    );
     assert!(metadata.payload.stream.compression_applied);
 
     assert_eq!(
@@ -155,11 +152,7 @@ fn explicit_v4_rejects_custom_compression_codecs() {
             "custom"
         }
 
-        fn compress(
-            &self,
-            bytes: &[u8],
-            _level: Option<i32>,
-        ) -> majik_file::Result<Vec<u8>> {
+        fn compress(&self, bytes: &[u8], _level: Option<i32>) -> majik_file::Result<Vec<u8>> {
             Ok(bytes.to_vec())
         }
 
@@ -172,12 +165,9 @@ fn explicit_v4_rejects_custom_compression_codecs() {
     let mut file_options = options(b"custom codecs are not a V4 feature", &owner);
     file_options.compressor = Some(std::sync::Arc::new(CustomCodec));
 
-    let error = MajikFile::create_with_format(file_options, MajikFileFormatVersion::V4)
-        .unwrap_err();
-    assert_eq!(
-        error.code,
-        majik_file::MajikFileErrorCode::InvalidInput
-    );
+    let error =
+        MajikFile::create_with_format(file_options, MajikFileFormatVersion::V4).unwrap_err();
+    assert_eq!(error.code, majik_file::MajikFileErrorCode::InvalidInput);
 }
 
 #[test]
@@ -206,12 +196,9 @@ fn explicit_v3_does_not_silently_fall_back_to_v2_for_custom_compression() {
     let mut file_options = options(b"V3 must not silently create V2", &owner);
     file_options.compressor = Some(std::sync::Arc::new(CustomCodec));
 
-    let error = MajikFile::create_with_format(file_options, MajikFileFormatVersion::V3)
-        .unwrap_err();
-    assert_eq!(
-        error.code,
-        majik_file::MajikFileErrorCode::InvalidInput
-    );
+    let error =
+        MajikFile::create_with_format(file_options, MajikFileFormatVersion::V3).unwrap_err();
+    assert_eq!(error.code, majik_file::MajikFileErrorCode::InvalidInput);
 }
 
 #[test]
