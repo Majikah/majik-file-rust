@@ -657,7 +657,7 @@ impl MajikFile {
         let identity = identity.into();
         let raw = Self::strip_mjks_trailer(source);
         if raw.get(4) == Some(&MJKB_VERSION_V4) {
-            return Ok(MajikFileV4::decrypt(raw, identity.into())?.bytes);
+            return Ok(MajikFileV4::decrypt(raw, identity)?.bytes);
         }
 
         let default = DecryptCompressionOptions::default();
@@ -679,7 +679,7 @@ impl MajikFile {
             .map(str::to_string);
 
         if raw.get(4) == Some(&MJKB_VERSION_V4) {
-            let decrypted = MajikFileV4::decrypt(raw, identity.into())?;
+            let decrypted = MajikFileV4::decrypt(raw, identity)?;
             let file = &decrypted.result.metadata.payload.file;
             return Ok(DecryptedWithMetadata {
                 bytes: decrypted.bytes,
