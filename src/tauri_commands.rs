@@ -1658,8 +1658,7 @@ mod tests {
             distribution_mode: None,
         };
         let context = PathOperationContext::cancelling_after_write_bytes(16 * 1024);
-        let error = encrypt_v3_path_with_context(request, &context)
-            .expect_err("cancellation interrupts the active operation");
+        assert!(encrypt_v3_path_with_context(request, &context).is_err());
         assert!(context.cancellation.load(Ordering::Acquire));
         assert!(!output_path.exists());
         assert!(fs::read_dir(&workspace).unwrap().all(|entry| !entry.unwrap()
