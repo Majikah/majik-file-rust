@@ -1,7 +1,9 @@
 //! Authenticated-encryption handlers and their immutable registry.
 
 pub mod aes_256_gcm;
+/// Authenticated-encryption handler contract and shared inputs.
 pub mod handler;
+/// Immutable registry for authenticated-encryption implementations.
 pub mod registry;
 
 pub use aes_256_gcm::{

@@ -6,16 +6,27 @@
 //! facade for the existing V1-V3 code paths.
 
 pub mod compression;
+/// Cryptographic suite identifiers and compatibility constants.
 pub mod constants;
+/// Compatibility facade for V1–V3 cryptographic primitive operations.
 pub mod crypto_provider;
+/// Authenticated-encryption handler contracts and implementations.
 pub mod encryption;
+/// Shared byte-length validation helpers for cryptographic handlers.
 pub mod handler_types;
+/// Hash algorithm identifiers, value types, and registry re-exports.
 pub mod hash;
+/// Shared immutable registry implementation used by cryptographic handlers.
 pub mod internal;
+/// Key-derivation handler contracts and implementations.
 pub mod kdf;
+/// Key-encapsulation handler contracts and implementations.
 pub mod kem;
+/// Allowed cryptographic suite definitions and registry.
 pub mod suites;
+/// Versioned domain-separated transcript and AAD construction.
 pub mod transcripts;
+/// Zeroizing secret-buffer wrappers and cleanup helpers.
 pub mod zeroize;
 
 pub use compression::{CompressionCodecRegistry, COMPRESSION_CODEC_REGISTRY};
