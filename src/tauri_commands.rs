@@ -54,10 +54,9 @@ use crate::protocol::v4::{
     decrypt_mjkb_v4_per_recipient_container, decrypt_mjkb_v4_shared_container,
     encrypt_mjkb_v4_per_recipient_container, encrypt_mjkb_v4_shared_container,
     parse_mjkb_v4_header, parse_mjkb_v4_metadata, MjkbV4ContainerEncryptOptions,
-    MjkbV4DecryptIdentity, MjkbV4DecryptOptions, MjkbV4DistributionMode,
-    MjkbV4FileMetadata, MjkbV4PerRecipientContainerEncryptInput,
-    MjkbV4SharedContainerEncryptInput, MjkbV4StagingSink, MjkbV4StreamOptions,
-    MJKB_V4_FORMAT_VERSION, MJKB_V4_HEADER_BYTES, MJKB_V4_MAX_PAYLOAD_BYTES,
+    MjkbV4DecryptIdentity, MjkbV4DecryptOptions, MjkbV4DistributionMode, MjkbV4FileMetadata,
+    MjkbV4PerRecipientContainerEncryptInput, MjkbV4SharedContainerEncryptInput, MjkbV4StagingSink,
+    MjkbV4StreamOptions, MJKB_V4_FORMAT_VERSION, MJKB_V4_HEADER_BYTES, MJKB_V4_MAX_PAYLOAD_BYTES,
 };
 use std::path::{Path, PathBuf};
 
@@ -513,7 +512,9 @@ fn v4_file_metadata(req: &StreamingEncryptRequest, original_size: u64) -> MjkbV4
     }
 }
 
-fn v4_encrypt_options(req: &StreamingEncryptRequest) -> Result<MjkbV4ContainerEncryptOptions, String> {
+fn v4_encrypt_options(
+    req: &StreamingEncryptRequest,
+) -> Result<MjkbV4ContainerEncryptOptions, String> {
     if let Some(chunk_size) = req.chunk_size {
         if chunk_size != crate::protocol::v4::MJKB_V4_CHUNK_SIZE_BYTES as usize {
             return Err(format!(
@@ -532,9 +533,7 @@ fn v4_encrypt_options(req: &StreamingEncryptRequest) -> Result<MjkbV4ContainerEn
     })
 }
 
-fn encrypt_v4_shared_path(
-    req: StreamingEncryptRequest,
-) -> Result<V4PathEncryptResult, String> {
+fn encrypt_v4_shared_path(req: StreamingEncryptRequest) -> Result<V4PathEncryptResult, String> {
     if req.output_path.exists() {
         return Err("Output file already exists".to_string());
     }
@@ -665,7 +664,9 @@ fn encrypt_v4_per_recipient_path(
             drop(writer);
             match expected_digest {
                 Some(expected) if expected != encrypted.stream.content_digest => {
-                    return Err("Input content changed between per-recipient encryption passes".to_string());
+                    return Err(
+                        "Input content changed between per-recipient encryption passes".to_string(),
+                    );
                 }
                 None => expected_digest = Some(encrypted.stream.content_digest),
                 _ => {}
@@ -733,7 +734,9 @@ pub async fn cmd_encrypt_file_streaming(
                     .unwrap_or(StreamingDistributionMode::Shared);
                 encrypt_v4_path(req, mode)
             }
-            other => Err(format!("Unsupported requested MJKB format version: {other}")),
+            other => Err(format!(
+                "Unsupported requested MJKB format version: {other}"
+            )),
         }
     })
     .await
@@ -770,7 +773,9 @@ impl MjkbV4StagingSink for FilePathV4StagingSink {
         use crate::core::error::MajikFileError;
         self.writer
             .as_mut()
-            .ok_or_else(|| MajikFileError::decryption_failed("MJKB V4 staging writer is closed", None))?
+            .ok_or_else(|| {
+                MajikFileError::decryption_failed("MJKB V4 staging writer is closed", None)
+            })?
             .write_all(bytes)
             .map_err(|error| {
                 MajikFileError::decryption_failed(
@@ -782,10 +787,9 @@ impl MjkbV4StagingSink for FilePathV4StagingSink {
 
     fn commit(&mut self) -> crate::core::error::Result<()> {
         use crate::core::error::MajikFileError;
-        let writer = self
-            .writer
-            .as_mut()
-            .ok_or_else(|| MajikFileError::decryption_failed("MJKB V4 staging writer is closed", None))?;
+        let writer = self.writer.as_mut().ok_or_else(|| {
+            MajikFileError::decryption_failed("MJKB V4 staging writer is closed", None)
+        })?;
         writer.flush().map_err(|error| {
             MajikFileError::decryption_failed(
                 "Unable to flush quarantined MJKB V4 plaintext",
@@ -1146,7 +1150,10 @@ mod tests {
         };
         let encrypted = encrypt_v3_path(request).expect("default V3 encryption succeeds");
         assert_eq!(encrypted["isGroup"], false);
-        assert_eq!(fs::read(&output_path).unwrap()[4], crate::core::crypto::constants::MJKB_VERSION_STREAMING);
+        assert_eq!(
+            fs::read(&output_path).unwrap()[4],
+            crate::core::crypto::constants::MJKB_VERSION_STREAMING
+        );
 
         let plaintext_path = workspace.join("source-v3-plain.bin");
         let decrypted = decrypt_file_path(decrypt_request(
@@ -1156,7 +1163,10 @@ mod tests {
             owner_secret,
         ))
         .expect("V3 path decryption succeeds");
-        assert_eq!(decrypted.format_version, crate::core::crypto::constants::MJKB_VERSION_STREAMING);
+        assert_eq!(
+            decrypted.format_version,
+            crate::core::crypto::constants::MJKB_VERSION_STREAMING
+        );
         assert_eq!(fs::read(plaintext_path).unwrap(), source);
         fs::remove_dir_all(workspace).expect("remove workspace");
     }
@@ -1319,9 +1329,11 @@ mod tests {
         ))
         .is_err());
         assert!(!truncated_plaintext.exists());
-        assert!(fs::read_dir(&workspace)
+        assert!(fs::read_dir(&workspace).unwrap().all(|entry| !entry
             .unwrap()
-            .all(|entry| !entry.unwrap().file_name().to_string_lossy().ends_with(".partial")));
+            .file_name()
+            .to_string_lossy()
+            .ends_with(".partial")));
         fs::remove_dir_all(workspace).expect("remove workspace");
     }
 
@@ -1341,9 +1353,11 @@ mod tests {
         request.max_bytes = Some(1024);
         assert!(encrypt_v4_path(request, StreamingDistributionMode::Shared).is_err());
         assert!(!workspace.join("too-small.mjkb").exists());
-        assert!(fs::read_dir(&workspace)
+        assert!(fs::read_dir(&workspace).unwrap().all(|entry| !entry
             .unwrap()
-            .all(|entry| !entry.unwrap().file_name().to_string_lossy().ends_with(".partial")));
+            .file_name()
+            .to_string_lossy()
+            .ends_with(".partial")));
         fs::remove_dir_all(workspace).expect("remove workspace");
     }
 }
