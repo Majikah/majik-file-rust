@@ -7,11 +7,15 @@
 
 use crate::core::error::{MajikFileError, Result};
 
+/// Default maximum encoded CBOR payload size.
 pub const DEFAULT_MAX_BYTES: usize = 4_194_304;
+/// Default maximum nested CBOR value depth.
 pub const DEFAULT_MAX_DEPTH: usize = 4;
+/// Default maximum number of CBOR values in one payload.
 pub const DEFAULT_MAX_ITEMS: usize = 4_096;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Supported deterministic-CBOR value types used by the MJKB V4 schema.
 pub enum CborValue {
     UInt(u64),
     Bytes(Vec<u8>),
@@ -23,6 +27,7 @@ pub enum CborValue {
 }
 
 #[derive(Debug, Clone, Copy)]
+/// Resource limits applied before deterministic-CBOR parsing and encoding.
 pub struct CborLimits {
     pub max_bytes: usize,
     pub max_depth: usize,
@@ -176,6 +181,7 @@ impl Encoder {
     }
 }
 
+/// Encode a CBOR value using deterministic map ordering and the supplied resource limits.
 pub fn encode_deterministic_cbor(value: &CborValue, limits: CborLimits) -> Result<Vec<u8>> {
     if limits.max_bytes == 0 || limits.max_depth == 0 || limits.max_items == 0 {
         return Err(MajikFileError::invalid_input(
@@ -364,6 +370,7 @@ impl<'a> Decoder<'a> {
     }
 }
 
+/// Decode a deterministic-CBOR value while enforcing the supplied resource limits.
 pub fn decode_deterministic_cbor(bytes: &[u8], limits: CborLimits) -> Result<CborValue> {
     if limits.max_bytes == 0 || limits.max_depth == 0 || limits.max_items == 0 {
         return Err(MajikFileError::invalid_input(

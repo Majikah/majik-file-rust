@@ -222,7 +222,7 @@ mod tests {
         let identity = make_identity();
         let data = plaintext();
 
-        let file = MajikFile::create(CreateOptions {
+        let file = MajikFile::create_v3(CreateOptions {
             data: data.clone(),
             user_id: "user-001".into(),
             identity,
@@ -246,7 +246,7 @@ mod tests {
         let owner = make_identity();
         let (_, recipient) = make_recipient();
 
-        let file = MajikFile::create(CreateOptions {
+        let file = MajikFile::create_v3(CreateOptions {
             data: plaintext(),
             user_id: "user-001".into(),
             identity: owner,
@@ -269,7 +269,7 @@ mod tests {
         let identity = make_identity();
         let original = plaintext();
 
-        let file = MajikFile::create(CreateOptions {
+        let file = MajikFile::create_v3(CreateOptions {
             data: original.clone(),
             user_id: "user-001".into(),
             identity: identity.clone(),
@@ -293,7 +293,7 @@ mod tests {
         let (recipient_identity, recipient) = make_recipient();
         let original = plaintext();
 
-        let file = MajikFile::create(CreateOptions {
+        let file = MajikFile::create_v3(CreateOptions {
             data: original.clone(),
             user_id: "user-001".into(),
             identity: owner.clone(),
@@ -326,7 +326,7 @@ mod tests {
     fn test_decrypt_with_metadata_returns_name_and_mime() {
         let identity = make_identity();
 
-        let file = MajikFile::create(CreateOptions {
+        let file = MajikFile::create_v3(CreateOptions {
             data: plaintext(),
             user_id: "user-001".into(),
             identity: identity.clone(),
@@ -357,7 +357,7 @@ mod tests {
         let owner = make_identity();
         let wrong_identity = make_identity(); // different keypair
 
-        let file = MajikFile::create(CreateOptions {
+        let file = MajikFile::create_v3(CreateOptions {
             data: plaintext(),
             user_id: "user-001".into(),
             identity: owner.clone(),
@@ -381,7 +381,7 @@ mod tests {
     #[test]
     fn test_set_temporary_updates_storage_type_and_r2_key() {
         let identity = make_identity();
-        let mut file = MajikFile::create(CreateOptions {
+        let mut file = MajikFile::create_v3(CreateOptions {
             data: plaintext(),
             user_id: "user-001".into(),
             identity,
@@ -400,7 +400,7 @@ mod tests {
     #[test]
     fn test_set_permanent_clears_expiry() {
         let identity = make_identity();
-        let mut file = MajikFile::create(CreateOptions {
+        let mut file = MajikFile::create_v3(CreateOptions {
             data: plaintext(),
             user_id: "user-001".into(),
             identity,
@@ -421,7 +421,7 @@ mod tests {
     #[test]
     fn test_toggle_sharing_on_and_off() {
         let identity = make_identity();
-        let mut file = MajikFile::create(CreateOptions {
+        let mut file = MajikFile::create_v3(CreateOptions {
             data: plaintext(),
             user_id: "user-001".into(),
             identity,
@@ -447,7 +447,7 @@ mod tests {
     #[test]
     fn test_to_json_from_json_roundtrip() {
         let identity = make_identity();
-        let file = MajikFile::create(CreateOptions {
+        let file = MajikFile::create_v3(CreateOptions {
             data: plaintext(),
             user_id: "user-001".into(),
             identity,
@@ -483,7 +483,7 @@ mod tests {
     #[test]
     fn test_chat_image_requires_conversation_id() {
         let identity = make_identity();
-        let result = MajikFile::create(CreateOptions {
+        let result = MajikFile::create_v3(CreateOptions {
             data: plaintext(),
             user_id: "user-001".into(),
             identity,
@@ -498,7 +498,7 @@ mod tests {
     #[test]
     fn test_chat_image_r2_key_prefix() {
         let identity = make_identity();
-        let file = MajikFile::create(CreateOptions {
+        let file = MajikFile::create_v3(CreateOptions {
             data: plaintext(),
             user_id: "user-001".into(),
             identity,
@@ -535,7 +535,7 @@ mod tests {
         let identity = make_identity();
         // 101 MB of zeros
         let big_data = vec![0u8; 101 * 1024 * 1024];
-        let result = MajikFile::create(CreateOptions {
+        let result = MajikFile::create_v3(CreateOptions {
             data: big_data,
             user_id: "user-001".into(),
             identity,
@@ -551,7 +551,7 @@ mod tests {
         let identity = make_identity();
         // 101 MB — only feasible in test with bypass
         let big_data = vec![0u8; 101 * 1024 * 1024];
-        let result = MajikFile::create(CreateOptions {
+        let result = MajikFile::create_v3(CreateOptions {
             data: big_data,
             user_id: "user-001".into(),
             identity,
@@ -575,7 +575,7 @@ mod tests {
     #[test]
     fn test_is_valid_mjkb_accepts_real_file() {
         let identity = make_identity();
-        let file = MajikFile::create(CreateOptions {
+        let file = MajikFile::create_v3(CreateOptions {
             data: plaintext(),
             user_id: "user-001".into(),
             identity,
@@ -592,7 +592,7 @@ mod tests {
     #[test]
     fn test_exceeds_size() {
         let identity = make_identity();
-        let file = MajikFile::create(CreateOptions {
+        let file = MajikFile::create_v3(CreateOptions {
             data: vec![0u8; 1024 * 1024], // exactly 1 MB
             user_id: "user-001".into(),
             identity,
@@ -610,7 +610,7 @@ mod tests {
     #[test]
     fn test_get_stats_fields() {
         let identity = make_identity();
-        let file = MajikFile::create(CreateOptions {
+        let file = MajikFile::create_v3(CreateOptions {
             data: plaintext(),
             user_id: "user-001".into(),
             identity,
@@ -631,7 +631,7 @@ mod tests {
     #[test]
     fn test_bind_to_thread_mail_once_only() {
         let identity = make_identity();
-        let mut file = MajikFile::create(CreateOptions {
+        let mut file = MajikFile::create_v3(CreateOptions {
             data: plaintext(),
             user_id: "user-001".into(),
             identity,
@@ -657,7 +657,7 @@ mod tests {
         let duplicate = recipient.clone();
 
         // Providing the same recipient twice should not produce two key entries
-        let file = MajikFile::create(CreateOptions {
+        let file = MajikFile::create_v3(CreateOptions {
             data: plaintext(),
             user_id: "user-001".into(),
             identity: owner,

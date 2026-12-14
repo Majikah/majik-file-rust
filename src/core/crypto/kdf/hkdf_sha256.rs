@@ -8,14 +8,18 @@ use crate::core::error::{MajikFileError, Result};
 
 use super::handler::{KeyDerivationHandler, KeyDerivationInput};
 
+/// Registry identifier for HKDF-SHA-256.
 pub const HKDF_SHA256_ID: &str = "kdf:hkdf-sha256";
+/// HKDF-SHA-256 output-block length in bytes.
 pub const HKDF_SHA256_HASH_LENGTH: usize = 32;
+/// Maximum output length permitted by RFC 5869 for SHA-256.
 pub const HKDF_SHA256_MAX_OUTPUT_BYTES: usize = 255 * HKDF_SHA256_HASH_LENGTH;
 
 /// Zero-sized HKDF-SHA-256 handler.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct HkdfSha256Handler;
 
+/// Stateless HKDF-SHA-256 key-derivation handler.
 pub const HKDF_SHA256_HANDLER: HkdfSha256Handler = HkdfSha256Handler;
 
 impl KeyDerivationHandler for HkdfSha256Handler {

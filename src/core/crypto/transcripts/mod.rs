@@ -1,3 +1,4 @@
+/// Canonical, versioned V4 key-derivation and AEAD transcript builders.
 pub mod mjkb_v4;
 
 pub use mjkb_v4::{

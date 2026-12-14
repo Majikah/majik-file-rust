@@ -25,6 +25,7 @@ pub struct MlKemEncapsulation {
 /// Keypair type owned by Majik Key, re-exported for existing Majik File callers.
 pub use majik_key::MlKemKeypair;
 
+/// Generate cryptographically secure random bytes using the configured system RNG.
 pub fn generate_random_bytes(len: usize) -> Result<Vec<u8>> {
     if len == 0 {
         return Err(MajikFileError::invalid_input(

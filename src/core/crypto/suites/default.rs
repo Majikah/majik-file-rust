@@ -27,6 +27,7 @@ pub const DEFAULT_MJKB_V4_SUITE: CryptoSuiteV4 = CryptoSuiteV4 {
     stream: MJKB_V4_CHUNKED_STREAM_PROFILE,
 };
 
+/// Default immutable V4 cryptographic-suite registry.
 pub static CRYPTO_SUITE_REGISTRY: LazyLock<CryptoSuiteRegistry> = LazyLock::new(|| {
     CryptoSuiteRegistry::new(
         vec![DEFAULT_MJKB_V4_SUITE],

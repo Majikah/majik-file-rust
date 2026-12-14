@@ -26,13 +26,20 @@ pub struct KEMEncapsulation {
 /// The KeyId and its purpose, implementation status, and maturity are owned by
 /// Majik Key. Implementations must not retain key bytes or shared secrets.
 pub trait KEMHandler: Send + Sync {
+    /// Return the namespaced Majik Key identifier for this KEM.
     fn key_id(&self) -> KeyId;
+    /// Return a human-readable algorithm name.
     fn name(&self) -> &'static str;
+    /// Return the standard or specification defining the KEM.
     fn standard(&self) -> &'static str;
+    /// Return the maturity/status metadata used by registry policy.
     fn status(&self) -> majik_key::KeyStatus;
+    /// Return the accepted public-key, secret-key, encapsulation, and shared-secret sizes.
     fn sizes(&self) -> KEMHandlerSizes;
 
+    /// Encapsulate to a public key and return the ciphertext and zeroizing shared secret.
     fn encapsulate(&self, public_key: &[u8]) -> Result<KEMEncapsulation>;
 
+    /// Decapsulate with a secret key and return the shared secret in zeroizing storage.
     fn decapsulate(&self, encapsulation: &[u8], secret_key: &[u8]) -> Result<Zeroizing<Vec<u8>>>;
 }

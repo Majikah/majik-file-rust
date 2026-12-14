@@ -8,15 +8,20 @@ use crate::core::error::{MajikFileError, Result};
 
 use super::handler::{DecryptionInput, EncryptionHandler, EncryptionHandlerSizes, EncryptionInput};
 
+/// Registry identifier for AES-256-GCM.
 pub const AES_256_GCM_ID: &str = "aead:aes-256-gcm";
+/// AES-256-GCM key length in bytes.
 pub const AES_256_GCM_KEY_BYTES: usize = 32;
+/// AES-256-GCM nonce length in bytes.
 pub const AES_256_GCM_NONCE_BYTES: usize = 12;
+/// AES-256-GCM authentication-tag length in bytes.
 pub const AES_256_GCM_TAG_BYTES: usize = 16;
 
 /// Zero-sized AES-256-GCM handler.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Aes256GcmHandler;
 
+/// Stateless AES-256-GCM encryption handler.
 pub const AES_256_GCM_HANDLER: Aes256GcmHandler = Aes256GcmHandler;
 
 impl Aes256GcmHandler {

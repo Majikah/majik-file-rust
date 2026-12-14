@@ -8,15 +8,20 @@ use crate::core::error::{MajikFileError, Result};
 
 use super::handler::{KEMEncapsulation, KEMHandler, KEMHandlerSizes};
 
+/// ML-KEM-768 public-key encoding length in bytes.
 pub const ML_KEM_768_PUBLIC_KEY_BYTES: usize = 1184;
+/// ML-KEM-768 secret-key encoding length in bytes.
 pub const ML_KEM_768_SECRET_KEY_BYTES: usize = 2400;
+/// ML-KEM-768 encapsulation ciphertext length in bytes.
 pub const ML_KEM_768_ENCAPSULATION_BYTES: usize = 1088;
+/// ML-KEM-768 shared-secret length in bytes.
 pub const ML_KEM_768_SHARED_SECRET_BYTES: usize = 32;
 
 /// Zero-sized ML-KEM-768 adapter. Algorithm metadata remains authoritative in Majik Key.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct MlKem768Handler;
 
+/// Stateless ML-KEM-768 handler backed by Majik Key.
 pub const ML_KEM_768_HANDLER: MlKem768Handler = MlKem768Handler;
 
 impl KEMHandler for MlKem768Handler {

@@ -26,12 +26,19 @@ pub type CompressionLevel = i32;
 /// Named presets → concrete Zstd levels.
 pub struct CompressionPreset;
 impl CompressionPreset {
+    /// Zstandard preset tuned for fastest compression.
     pub const FASTEST: CompressionLevel = 2;
+    /// Zstandard preset tuned for fast compression.
     pub const FAST: CompressionLevel = 3;
+    /// Balanced Zstandard compression preset.
     pub const BALANCED: CompressionLevel = 6;
+    /// Higher-ratio Zstandard compression preset.
     pub const GOOD: CompressionLevel = 9;
+    /// Very high-ratio Zstandard compression preset.
     pub const BETTER: CompressionLevel = 15;
+    /// Highest standard Zstandard compression preset.
     pub const BEST: CompressionLevel = 19;
+    /// Maximum Zstandard compression preset.
     pub const ULTRA: CompressionLevel = 22;
 }
 
@@ -43,13 +50,16 @@ const ADAPTIVE_THRESHOLDS: [(usize, CompressionLevel); 4] = [
     (10 * 1024 * 1024, 19),
 ];
 
+/// Convenience facade for the built-in Zstandard compression functions.
 pub struct MajikCompressor;
 
 impl MajikCompressor {
+    /// Clamp a caller-supplied compression level to the supported Zstandard range.
     pub fn clamp_level(level: i32) -> CompressionLevel {
         level.clamp(1, ZSTD_MAX_LEVEL)
     }
 
+    /// Return the input byte length without transformation.
     pub fn raw_byte_size(data: &[u8]) -> usize {
         data.len()
     }
@@ -67,6 +77,7 @@ impl MajikCompressor {
         clamped
     }
 
+    /// Compress bytes with Zstandard using the optional compression level.
     pub fn compress(data: &[u8], level: Option<i32>) -> Result<Vec<u8>> {
         if data.is_empty() {
             return Err(MajikFileError::invalid_input(
@@ -77,6 +88,7 @@ impl MajikCompressor {
         Ok(compress_slice_to_vec(data, ZLevel::from_level(safe)))
     }
 
+    /// Decompress a Zstandard frame into owned plaintext bytes.
     pub fn decompress(data: &[u8]) -> Result<Vec<u8>> {
         if data.is_empty() {
             return Err(MajikFileError::invalid_input(
@@ -167,6 +179,7 @@ impl MajikCompressor {
 /// Built-in zstd codec — the implicit default for encrypt/decrypt.
 pub struct ZstdCodec;
 
+/// Stateless built-in Zstandard codec implementation.
 pub const ZSTD_CODEC: ZstdCodec = ZstdCodec;
 
 impl CompressionCodec for ZstdCodec {

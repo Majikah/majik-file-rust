@@ -5,10 +5,13 @@ use crate::core::cbor::deterministic_cbor::{
 };
 use crate::core::error::{MajikFileError, Result};
 
+/// Schema version for the authenticated V4 final manifest.
 pub const MJKB_V4_MANIFEST_SCHEMA: u64 = 1;
+/// Maximum decoded plaintext size of a V4 final manifest.
 pub const MJKB_V4_MAX_MANIFEST_PLAINTEXT_BYTES: usize = 4_096;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Final authenticated stream summary containing counts, lengths, and plaintext digest.
 pub struct MjkbV4Manifest {
     pub chunk_count: u64,
     pub original_size: u64,
@@ -17,6 +20,7 @@ pub struct MjkbV4Manifest {
 }
 
 impl MjkbV4Manifest {
+    /// Encode a validated V4 manifest into its canonical binary representation.
     pub fn encode(&self) -> Result<Vec<u8>> {
         let value = CborValue::Map(vec![
             (0, CborValue::UInt(MJKB_V4_MANIFEST_SCHEMA)),
@@ -41,6 +45,7 @@ impl MjkbV4Manifest {
         Ok(bytes)
     }
 
+    /// Decode and validate a V4 final manifest.
     pub fn decode(bytes: &[u8]) -> Result<Self> {
         if bytes.len() > MJKB_V4_MAX_MANIFEST_PLAINTEXT_BYTES {
             return Err(MajikFileError::format_error(

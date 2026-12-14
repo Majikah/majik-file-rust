@@ -41,10 +41,11 @@ pub struct MajikFileV4DecryptedFile {
 
 /// High-level, version-specific V4 API.
 ///
-/// `MajikFile::create()` continues to write V3 for Rust compatibility. Use
-/// this facade when an application explicitly opts into V4. Its in-memory
-/// methods enforce the existing 100 MiB default file limit; callers handling
-/// larger content should use the streaming container functions instead.
+/// `MajikFile::create()` uses this facade to produce V4 by default. These
+/// methods collect the encrypted container or plaintext in memory and use a
+/// 100 MiB default ceiling. A caller may supply a deliberate larger
+/// `options.stream.max_bytes` limit; applications handling large files should
+/// prefer the bounded-memory streaming container functions.
 pub struct MajikFileV4;
 
 impl MajikFileV4 {
@@ -52,7 +53,9 @@ impl MajikFileV4 {
     ///
     /// The owner is automatically included as a recipient. The declared
     /// `file.original_size` must match `data.len()`. V4 compression is
-    /// controlled explicitly through `options.compression_applied`.
+    /// controlled explicitly through `options.compression_applied`. If
+    /// `options.stream.max_bytes` is omitted, the default in-memory limit is
+    /// 100 MiB; set a deliberate larger ceiling to opt into a larger buffer.
     pub fn encrypt_shared(
         data: &[u8],
         owner: &MajikFileEncryptionIdentity,
@@ -86,7 +89,8 @@ impl MajikFileV4 {
     ///
     /// Call once per participant when producing a distribution set. Each
     /// invocation receives a fresh container ID, CEK, KEM encapsulation,
-    /// wrapping nonce, and stream nonce base.
+    /// wrapping nonce, and stream nonce base. If `options.stream.max_bytes`
+    /// is omitted, the default in-memory limit is 100 MiB.
     pub fn encrypt_per_recipient(
         data: &[u8],
         recipient: &MajikFileEncryptionIdentity,
@@ -198,12 +202,6 @@ impl MajikFileV4 {
         if file.original_size != data.len() as u64 {
             return Err(MajikFileError::invalid_input(
                 "MJKB V4 file.original_size must match the supplied plaintext length",
-            ));
-        }
-        if data.len() as u64 > MAX_FILE_SIZE_BYTES as u64 {
-            return Err(MajikFileError::size_exceeded(
-                data.len(),
-                MAX_FILE_SIZE_BYTES,
             ));
         }
         Ok(())

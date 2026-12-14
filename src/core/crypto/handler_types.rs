@@ -8,6 +8,7 @@ pub enum ByteLengthConstraint {
 }
 
 impl ByteLengthConstraint {
+    /// Return whether a byte length is accepted by this key or nonce size policy.
     pub fn accepts(self, length: usize) -> bool {
         match self {
             Self::Exact(expected) => length == expected,
@@ -15,6 +16,7 @@ impl ByteLengthConstraint {
         }
     }
 
+    /// Validate a byte slice length and return a structured error when it is invalid.
     pub fn validate(self, field: &str) -> crate::core::error::Result<()> {
         match self {
             Self::Exact(0) => Err(crate::core::error::MajikFileError::invalid_input(format!(

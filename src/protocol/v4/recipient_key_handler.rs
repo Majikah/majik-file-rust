@@ -39,6 +39,7 @@ const WRAPPING_NONCE_BYTES: usize = 12;
 const WRAPPING_TAG_BYTES: usize = 16;
 const WRAPPED_CONTENT_KEY_BYTES: usize = CONTENT_KEY_BYTES + WRAPPING_TAG_BYTES;
 
+/// Injectable random-byte source used by the V4 key handler and deterministic tests.
 pub type MjkbV4RandomBytes = Arc<dyn Fn(usize) -> Result<Vec<u8>> + Send + Sync + 'static>;
 
 /// Public identity material accepted by V4 recipient preparation.
@@ -81,6 +82,7 @@ pub struct MjkbV4RecipientKeyEnvelope {
 }
 
 impl MjkbV4RecipientKeyEnvelope {
+    /// Construct a recipient envelope from the suite, container ID, and recipient wrappers.
     pub fn new(
         suite_id: impl Into<String>,
         container_id: Vec<u8>,
@@ -117,6 +119,7 @@ impl std::fmt::Debug for MjkbV4PreparedSharedKeys {
 }
 
 impl MjkbV4PreparedSharedKeys {
+    /// Return the shared-container CEK wrapper entries for each authorized recipient.
     pub fn envelope(&self) -> MjkbV4RecipientKeyEnvelope {
         MjkbV4RecipientKeyEnvelope::new(
             self.suite_id.clone(),
@@ -125,10 +128,12 @@ impl MjkbV4PreparedSharedKeys {
         )
     }
 
+    /// Borrow the shared content-encryption key for the V4 stream operation.
     pub fn content_key(&self) -> &[u8] {
         self.content_key.as_slice()
     }
 
+    /// Zeroize the shared content-encryption key and all retained recipient secrets.
     pub fn destroy(&mut self) {
         self.content_key.zeroize();
     }
@@ -157,6 +162,7 @@ impl std::fmt::Debug for MjkbV4PreparedPerRecipientKeys {
 }
 
 impl MjkbV4PreparedPerRecipientKeys {
+    /// Return the single recipient's authenticated CEK wrapper.
     pub fn envelope(&self) -> MjkbV4RecipientKeyEnvelope {
         MjkbV4RecipientKeyEnvelope::new(
             self.suite_id.clone(),
@@ -165,10 +171,12 @@ impl MjkbV4PreparedPerRecipientKeys {
         )
     }
 
+    /// Borrow the per-recipient content-encryption key for the V4 stream operation.
     pub fn content_key(&self) -> &[u8] {
         self.content_key.as_slice()
     }
 
+    /// Zeroize the per-recipient content-encryption key and retained secrets.
     pub fn destroy(&mut self) {
         self.content_key.zeroize();
     }
@@ -185,6 +193,7 @@ pub struct MjkbV4DecryptIdentity<'a> {
 }
 
 impl<'a> MjkbV4DecryptIdentity<'a> {
+    /// Create a borrowed recipient decryption identity.
     pub fn new(fingerprint: &'a str, ml_kem_secret_key: &'a [u8]) -> Self {
         Self {
             fingerprint,
@@ -194,11 +203,13 @@ impl<'a> MjkbV4DecryptIdentity<'a> {
         }
     }
 
+    /// Bind the account's public identity to recipient selection.
     pub fn with_public_key(mut self, public_key: &'a str) -> Self {
         self.public_key = Some(public_key);
         self
     }
 
+    /// Provide the recipient's KEM public key for key-fingerprint validation.
     pub fn with_kem_public_key(mut self, public_key: &'a [u8]) -> Self {
         self.ml_kem_public_key = Some(public_key);
         self
@@ -338,10 +349,12 @@ pub struct MjkbV4RecipientKeyHandler {
 }
 
 impl MjkbV4RecipientKeyHandler {
+    /// Construct a V4 recipient key handler using the operating-system random source.
     pub fn new() -> Result<Self> {
         Self::with_options(MjkbV4RecipientKeyHandlerOptions::default())
     }
 
+    /// Construct a V4 recipient key handler with explicit registry and randomness options.
     pub fn with_options(options: MjkbV4RecipientKeyHandlerOptions) -> Result<Self> {
         let suite = *CRYPTO_SUITE_REGISTRY.require(MJKB_V4_SUITE_ID)?;
         let kem = KEM_HANDLER_REGISTRY

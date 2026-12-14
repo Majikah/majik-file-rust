@@ -15,8 +15,9 @@
 //! signature string.
 //!
 //! ## .mjkb formats
-//! v1/v2 use a single AES-GCM ciphertext; v3 uses independently authenticated
-//! chunks and a final authenticated manifest. `MajikFile::create` writes v3.
+//! V1/V2 use legacy single-message AES-GCM. V3 uses authenticated chunks and a
+//! final authenticated manifest. `MajikFile::create` writes V4; `create_v2`
+//! and `create_v3` remain explicit JSON-record compatibility writers.
 
 use std::any::Any;
 use std::borrow::Cow;
@@ -46,6 +47,8 @@ pub const MJKB_MIME_TYPE: &str = "application/vnd.majikah.bundle";
 // ── Batch / core types ─────────────────────────────────────────────────────
 
 #[derive(Debug, Clone)]
+/// Failure details for one file in a batch decryption operation.
+/// Failure details for one file in a batch decryption operation.
 pub struct BatchDecryptError {
     pub id: String,
     pub reason: String,
@@ -60,6 +63,8 @@ pub struct BatchDecryptResult {
 }
 
 #[derive(Debug, Clone, Copy)]
+/// Counts of records locked and records with no decrypted state to clear.
+/// Counts of records locked and records with no decrypted state to clear.
 pub struct BatchLockResult {
     pub locked: usize,
     /// Files with nothing hydrated.
@@ -81,6 +86,8 @@ pub struct EncryptCoreResult {
     pub compression_alg: Option<String>,
 }
 
+/// Borrowed inputs supplied to the shared V2/V3 core encryption routine.
+/// Borrowed inputs supplied to the shared V2/V3 core encryption routine.
 pub struct EncryptCoreInput<'a> {
     pub data: &'a [u8],
     pub identity: &'a MajikFileEncryptionIdentity,
@@ -94,6 +101,8 @@ pub struct EncryptCoreInput<'a> {
     pub pre_process_extra: Option<&'a dyn Any>,
 }
 
+/// Data and MIME metadata returned by an encryption preprocessing hook.
+/// Data and MIME metadata returned by an encryption preprocessing hook.
 pub struct PreProcessed<'a> {
     pub bytes: Cow<'a, [u8]>,
     pub mime_type: Option<String>,
@@ -120,6 +129,8 @@ pub trait MajikFileHooks {
 }
 
 #[derive(Debug, Clone, Copy, Default)]
+/// Default no-op preprocessing and MIME compression-policy hooks.
+/// Default no-op preprocessing and MIME compression-policy hooks.
 pub struct DefaultHooks;
 impl MajikFileHooks for DefaultHooks {}
 
@@ -134,6 +145,8 @@ pub struct DecryptedWithMetadata {
 }
 
 #[derive(Debug, Clone, Default)]
+/// Optional settings for a non-decrypting recipient-access check.
+/// Optional settings for a non-decrypting recipient-access check.
 pub struct CanDecryptMjkbOptions {
     /// Force a full trial decrypt even on a group fingerprint match.
     pub strict: bool,
@@ -152,6 +165,13 @@ fn blank(s: &Option<String>) -> bool {
 
 // ── MajikFile ──────────────────────────────────────────────────────────────
 
+/// Legacy JSON-backed file record and compatibility facade for MJKB V1–V3.
+///
+/// This type also dispatches decryption for V4 binaries, but does not model
+/// native V4 CBOR metadata. New V4 creation returns `MajikFileCreationResult::V4`.
+/// Legacy JSON-backed record and V1–V3 compatibility facade.
+///
+/// This type can dispatch decryption for V4 binaries but does not model native V4 CBOR metadata.
 pub struct MajikFile {
     id: String,
     schema_version: u32,
@@ -254,51 +274,67 @@ impl MajikFile {
 
     // ── Getters ────────────────────────────────────────────────────────────
 
+    /// Return the application record identifier.
     pub fn id(&self) -> &str {
         &self.id
     }
+    /// Return the JSON record schema version; this is distinct from the MJKB wire version.
     pub fn schema_version(&self) -> u32 {
         self.schema_version
     }
+    /// Return the record kind discriminator.
     pub fn kind(&self) -> &str {
         &self.kind
     }
+    /// Return the application user identifier associated with this record.
     pub fn user_id(&self) -> &str {
         &self.user_id
     }
+    /// Return the original filename when present.
     pub fn original_name(&self) -> Option<&str> {
         self.original_name.as_deref()
     }
+    /// Return the original MIME type when present.
     pub fn mime_type(&self) -> Option<&str> {
         self.mime_type.as_deref()
     }
+    /// Return the original plaintext size in bytes.
     pub fn size_original(&self) -> u64 {
         self.size_original
     }
+    /// Return the stored encrypted-binary size in bytes.
     pub fn size_stored(&self) -> u64 {
         self.size_stored
     }
+    /// Return the SHA-256 hex digest of the original plaintext.
     pub fn file_hash(&self) -> &str {
         &self.file_hash
     }
+    /// Return the legacy record's hexadecimal IV metadata.
     pub fn encryption_iv(&self) -> &str {
         &self.encryption_iv
     }
+    /// Return the KEM identifier stored in the legacy record.
     pub fn kem_alg(&self) -> &str {
         &self.kem_alg
     }
+    /// Return the content-cipher identifier stored in the legacy record.
     pub fn cipher_alg(&self) -> &str {
         &self.cipher_alg
     }
+    /// Return the participant addresses/fingerprints recorded for this file.
     pub fn participants(&self) -> &[MajikKeyAddress] {
         &self.participants
     }
+    /// Return the creation timestamp, if recorded.
     pub fn timestamp(&self) -> Option<&str> {
         self.timestamp.as_deref()
     }
+    /// Return the last-update timestamp, if recorded.
     pub fn last_update(&self) -> Option<&str> {
         self.last_update.as_deref()
     }
+    /// Return the explicit legacy compression codec identifier, if present.
     pub fn compression_alg(&self) -> Option<&str> {
         self.compression_alg.as_deref()
     }
@@ -310,28 +346,36 @@ impl MajikFile {
     fn round3(v: f64) -> f64 {
         (v * 1000.0).round() / 1000.0
     }
+    /// Return the original plaintext size in kibibytes.
     pub fn size_kb(&self) -> f64 {
         Self::round3(self.size_original as f64 / 1024.0)
     }
+    /// Return the original plaintext size in mebibytes.
     pub fn size_mb(&self) -> f64 {
         Self::round3(self.size_original as f64 / 1024f64.powi(2))
     }
+    /// Return the original plaintext size in gibibytes.
     pub fn size_gb(&self) -> f64 {
         Self::round3(self.size_original as f64 / 1024f64.powi(3))
     }
+    /// Return the original plaintext size in tebibytes.
     pub fn size_tb(&self) -> f64 {
         Self::round3(self.size_original as f64 / 1024f64.powi(4))
     }
 
+    /// Return whether encrypted MJKB bytes are attached to this record.
     pub fn has_binary(&self) -> bool {
         self.binary.is_some()
     }
+    /// Return whether this legacy record represents multiple participants.
     pub fn is_group(&self) -> bool {
         self.is_group
     }
+    /// Return whether this legacy record represents a single participant.
     pub fn is_single(&self) -> bool {
         !self.is_group
     }
+    /// Return whether plaintext is currently cached on the record.
     pub fn has_decrypted_file(&self) -> bool {
         self.decrypted.is_some()
     }
@@ -349,9 +393,11 @@ impl MajikFile {
         !blank(&self.signature)
     }
 
+    /// Return whether the MIME type is eligible for inline viewing.
     pub fn is_inline_viewable(&self) -> bool {
         is_mime_type_inline_viewable(self.mime_type.as_deref())
     }
+    /// Return a sanitized filename suitable for local output.
     pub fn safe_filename(&self) -> String {
         derive_filename(&self.file_hash, self.original_name.as_deref())
     }
@@ -492,19 +538,19 @@ impl MajikFile {
 
     // ── Create ─────────────────────────────────────────────────────────────
 
-    /// Create a new MJKB v3 file by default.
+    /// Create a legacy JSON-backed MJKB V3 file explicitly.
     ///
-    /// This convenience API accepts in-memory bytes and therefore retains the
-    /// input and resulting container in memory. For very large files, use
-    /// encrypt_reader_to_writer or the Tauri path-based streaming command.
+    /// This compatibility writer is retained for consumers that still need
+    /// the V3 record model. New application code should use
+    /// `MajikFile::create()`, which writes V4 by default.
     ///
-    /// Custom legacy compression codecs remain available through create_v2;
-    /// MJKB v3 currently standardizes streaming compression on Zstandard.
-    pub fn create(options: MajikFileCreateOptions) -> Result<MajikFile> {
-        // Preserve historical custom-codec behavior until the v3 wire format
-        // defines an interoperable streaming contract for arbitrary codecs.
+    /// This in-memory API retains the input and resulting container in memory.
+    /// Custom compression codecs are supported only by `create_v2()`.
+    pub fn create_v3(options: MajikFileCreateOptions) -> Result<MajikFile> {
         if options.compressor.is_some() {
-            return Self::create_v2(options);
+            return Err(MajikFileError::invalid_input(
+                "Custom compression codecs are supported by MJKB V2 only. Use create_v2() or remove the custom codec.",
+            ));
         }
 
         MajikFileValidator::assert_user_id(Some(&options.user_id))?;
@@ -567,8 +613,9 @@ impl MajikFile {
 
     /// Explicitly create a legacy-compatible MJKB v2 file.
     ///
-    /// Use this only when a downstream consumer has not yet implemented v3.
-    /// The standard create() API writes v3.
+    /// Use this only when a downstream consumer requires the V2 record format.
+    /// New application code should use `create()` for V4, or `create_v3()`
+    /// for the V3 compatibility format.
     pub fn create_v2(options: MajikFileCreateOptions) -> Result<MajikFile> {
         MajikFileValidator::assert_user_id(Some(&options.user_id))?;
 
@@ -618,13 +665,17 @@ impl MajikFile {
         Self::from_parts(json, Some(core.binary), core.is_group)
     }
 
+    /// Create a legacy V3 JSON-backed record and attach an MJKS signature.
+    ///
+    /// For V4, create the container with `MajikFile::create()` and sign its
+    /// exact encrypted bytes with `sign_mjkb_binary()`.
     pub fn create_and_sign<P: SignatureProvider>(
         options: MajikFileCreateOptions,
         provider: &P,
         key: &P::SigningKey,
         sign_options: &SignOptions,
     ) -> Result<MajikFile> {
-        let mut file = Self::create(options)?;
+        let mut file = Self::create_v3(options)?;
         file.sign(provider, key, sign_options)?;
         Ok(file)
     }
@@ -649,6 +700,7 @@ impl MajikFile {
         Ok((result.bytes, result.payload))
     }
 
+    /// Decrypt an MJKB binary using the supplied recipient identity; the declared wire version selects exactly one reader.
     pub fn decrypt<'a>(
         source: &[u8],
         identity: impl Into<MajikFileDecryptIdentity<'a>>,
@@ -699,6 +751,7 @@ impl MajikFile {
         })
     }
 
+    /// Decrypt this record's attached binary and return plaintext with its format-specific file metadata.
     pub fn decrypt_with_metadata<'a>(
         &self,
         identity: impl Into<MajikFileDecryptIdentity<'a>>,
@@ -711,6 +764,7 @@ impl MajikFile {
         Self::decrypt_with_metadata_from(bin, identity, self.signature.as_deref(), options)
     }
 
+    /// Decrypt this record's attached MJKB binary and return the plaintext bytes.
     pub fn decrypt_binary<'a>(
         &self,
         identity: impl Into<MajikFileDecryptIdentity<'a>>,
@@ -796,6 +850,7 @@ impl MajikFile {
         })
     }
 
+    /// Clear decrypted plaintext from every supplied record and report locked and skipped counts.
     pub fn batch_lock<T: AsMut<MajikFile>>(files: &mut [T]) -> BatchLockResult {
         let (mut locked, mut skipped) = (0, 0);
         for item in files.iter_mut() {
@@ -867,6 +922,7 @@ impl MajikFile {
             .unwrap_or(false)
     }
 
+    /// Hydrate a legacy JSON record and optionally attach its separately stored encrypted binary.
     pub fn from_json(json: MajikFileJson, binary: Option<Vec<u8>>) -> Result<MajikFile> {
         MajikFileValidator::assert_schema_version(json.schema_version, FILE_SCHEMA_VERSION)?;
         let is_group = Self::detect_is_group_from_binary(binary.as_deref());
@@ -875,17 +931,20 @@ impl MajikFile {
 
     // ── .mjkb export ───────────────────────────────────────────────────────
 
+    /// Return the encrypted MJKB bytes attached to this record, or an error when none are present.
     pub fn to_mjkb(&self) -> Result<&[u8]> {
         self.binary
             .as_deref()
             .ok_or_else(MajikFileError::missing_binary)
     }
+    /// Return the encrypted binary bytes attached to this record.
     pub fn to_binary_bytes(&self) -> Result<&[u8]> {
         self.to_mjkb()
     }
 
     // ── MJKS trailer: [.mjkb][sig JSON][u32 BE len]["MJKS"] ────────────────
 
+    /// Return whether bytes end with a structurally valid MJKS signature trailer.
     pub fn has_mjks_trailer(data: &[u8]) -> bool {
         data.len() >= MJKS_OVERHEAD + 23 && data[data.len() - MJKS_MAGIC_LEN..] == MJKS_MAGIC
     }
@@ -917,6 +976,7 @@ impl MajikFile {
         provider.from_json(&json).ok()
     }
 
+    /// Return the MJKB container portion without an appended MJKS trailer.
     pub fn strip_mjks_trailer(data: &[u8]) -> &[u8] {
         if !Self::has_mjks_trailer(data) {
             return data;
@@ -992,23 +1052,28 @@ impl MajikFile {
         .collect()
     }
 
+    /// Validate the legacy record's required metadata and supported record schema.
     pub fn validate(&self) -> Result<()> {
         MajikFileValidator::assert_all(&self.collect_errors())
     }
 
     // ── Ownership / participants ───────────────────────────────────────────
 
+    /// Check whether the supplied application user identifier owns this record.
     pub fn user_is_owner(&self, user_id: &str) -> bool {
         !user_id.trim().is_empty() && self.user_id == user_id
     }
 
+    /// Attach encrypted MJKB bytes to this record.
     pub fn attach_binary(&mut self, binary: Vec<u8>) {
         self.binary = Some(binary);
     }
+    /// Remove the encrypted binary from this record.
     pub fn clear_binary(&mut self) {
         self.binary = None;
     }
 
+    /// Check whether a public key or address is listed as a participant.
     pub fn has_participant_access(&self, public_key: &str) -> bool {
         !public_key.trim().is_empty() && self.participants.iter().any(|p| p == public_key)
     }
@@ -1026,6 +1091,7 @@ impl MajikFile {
 
     // ── Size / stats / dupes ───────────────────────────────────────────────
 
+    /// Check whether the original file size exceeds the supplied limit in mebibytes.
     pub fn exceeds_size(&self, limit_mb: f64) -> Result<bool> {
         if !limit_mb.is_finite() || limit_mb <= 0.0 {
             return Err(MajikFileError::invalid_input(format!(
@@ -1035,6 +1101,7 @@ impl MajikFile {
         Ok(self.size_original as f64 > limit_mb * 1024.0 * 1024.0)
     }
 
+    /// Return derived size, compression, participant, and signature statistics.
     pub fn get_stats(&self) -> MajikFileStats {
         MajikFileStats {
             id: self.id.clone(),
@@ -1052,24 +1119,30 @@ impl MajikFile {
         }
     }
 
+    /// Compare original-content hashes between two records.
     pub fn is_duplicate_of(&self, other: &MajikFile) -> bool {
         self.file_hash == other.file_hash
     }
+    /// Check whether raw plaintext matches an existing SHA-256 content hash.
     pub fn would_be_duplicate(raw: &[u8], existing_hash: &str) -> bool {
         sha256_hex(raw) == existing_hash
     }
 
     // ── Static helpers ─────────────────────────────────────────────────────
 
+    /// Check the MJKB magic/header prefix without decrypting or authenticating the container.
     pub fn is_mjkb_candidate(data: &[u8]) -> bool {
         data.len() >= 5 && data[..4] == MJKB_MAGIC
     }
+    /// Format a byte count for human-readable display.
     pub fn format_bytes(bytes: u64) -> String {
         format_bytes(bytes)
     }
+    /// Infer a MIME type from a filename extension when the extension is known.
     pub fn infer_mime_type(filename: &str) -> Option<String> {
         infer_mime_type_from_filename(filename)
     }
+    /// Return the encrypted payload's raw size in bytes.
     pub fn get_raw_file_size(data: &[u8]) -> usize {
         data.len()
     }
@@ -1114,6 +1187,7 @@ impl MajikFile {
 
     // ── Signing ────────────────────────────────────────────────────────────
 
+    /// Validate and attach a serialized signature record to this legacy file.
     pub fn attach_signature<P: SignatureProvider>(
         &mut self,
         provider: &P,
@@ -1135,6 +1209,7 @@ impl MajikFile {
         Ok(())
     }
 
+    /// Remove the signature currently attached to this legacy record.
     pub fn remove_signature(&mut self) {
         if self.signature.is_none() {
             return;

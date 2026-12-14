@@ -359,6 +359,7 @@ fn compression_override(compress: bool, no_compress: bool) -> Option<bool> {
     }
 }
 
+/// Execute encryption using the requested wire format and distribution policy.
 pub fn run_encrypt(args: &EncryptArgs) -> CliOutcome<CliResult> {
     let mut source_file = open_readonly(&args.input)?;
     let input_len = source_file.metadata()?.len();
@@ -575,6 +576,7 @@ pub fn run_encrypt(args: &EncryptArgs) -> CliOutcome<CliResult> {
     }
 }
 
+/// Decrypt a container and atomically publish the authenticated plaintext.
 pub fn run_decrypt(args: &DecryptArgs) -> CliOutcome<CliResult> {
     let mut file = open_readonly(&args.input)?;
     let (body_len, signature_attached) = mjkb_body_len(&mut file)?;
@@ -856,12 +858,14 @@ pub fn run_migrate(args: &MigrateArgs) -> CliOutcome<CliResult> {
     ))
 }
 
+/// Parse and report public container metadata without decrypting ciphertext.
 pub fn run_inspect(args: &super::types::InspectArgs) -> CliOutcome<CliResult> {
     let info = inspect_path(&args.input)?;
     let total = file_len(&args.input)?;
     Ok(CliResult::success("inspect", "Read public container metadata. No decryption or cryptographic verification was performed.", info.to_json(total)))
 }
 
+/// Validate container structure and optionally authenticate with a recipient identity.
 pub fn run_validate(args: &ValidateArgs) -> CliOutcome<CliResult> {
     let info = inspect_path(&args.input)?;
     let total = file_len(&args.input)?;
@@ -978,6 +982,7 @@ pub fn run_validate(args: &ValidateArgs) -> CliOutcome<CliResult> {
     }
 }
 
+/// Report the algorithms and format operations supported by this CLI build.
 pub fn run_algorithms() -> CliOutcome<CliResult> {
     Ok(CliResult::success(
         "algorithms",

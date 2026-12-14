@@ -1,4 +1,6 @@
+/// Deterministic-CBOR encoder, decoder, value model, and resource limits.
 pub mod deterministic_cbor;
+/// Typed V4 metadata schema and its deterministic-CBOR serialization.
 pub mod mjkb_v4_payload;
 
 pub use deterministic_cbor::{

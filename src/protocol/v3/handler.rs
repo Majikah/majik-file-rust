@@ -10,6 +10,7 @@ use crate::protocol::protocol_handler::{
 use crate::protocol::shared::assert_protocol_version;
 
 #[derive(Debug, Default)]
+/// Protocol handler for authenticated chunked MJKB V3 containers.
 pub struct MjkbV3ProtocolHandler;
 
 impl ProtocolHandler for MjkbV3ProtocolHandler {

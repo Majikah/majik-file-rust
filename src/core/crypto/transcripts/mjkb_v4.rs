@@ -21,6 +21,7 @@ const CHUNK_AAD_DOMAIN: &[u8] = b"MajikFile/MJKB/V4/chunk-aad/v1";
 const MANIFEST_AAD_DOMAIN: &[u8] = b"MajikFile/MJKB/V4/manifest-aad/v1";
 
 #[derive(Debug, Clone, Copy)]
+/// Context fields bound into V4 recipient key derivation and authentication transcripts.
 pub struct MjkbV4RecipientTranscriptContext<'a> {
     pub suite_id: &'a str,
     pub container_id: &'a [u8],
@@ -49,6 +50,7 @@ fn append_lp32(output: &mut Vec<u8>, bytes: &[u8], label: &str) -> Result<()> {
     Ok(())
 }
 
+/// Compute a domain-separated fingerprint for a recipient's KEM public key.
 pub fn compute_mjkb_v4_kem_public_key_fingerprint(
     kem_key_id: &str,
     public_key: &[u8],
@@ -68,6 +70,7 @@ pub fn compute_mjkb_v4_kem_public_key_fingerprint(
     Ok(Sha256::digest(&preimage).into())
 }
 
+/// Construct the canonical HKDF salt for a V4 recipient wrapping key.
 pub fn build_mjkb_v4_recipient_wrap_key_salt(
     context: &MjkbV4RecipientTranscriptContext<'_>,
 ) -> Result<Vec<u8>> {
@@ -79,6 +82,7 @@ pub fn build_mjkb_v4_recipient_wrap_key_salt(
     Ok(context.container_id.to_vec())
 }
 
+/// Construct the canonical HKDF info binding for a V4 recipient wrapping key.
 pub fn build_mjkb_v4_recipient_wrap_key_info(
     context: &MjkbV4RecipientTranscriptContext<'_>,
 ) -> Result<Vec<u8>> {
@@ -110,6 +114,7 @@ pub fn build_mjkb_v4_recipient_wrap_key_info(
     Ok(info)
 }
 
+/// Construct authenticated associated data for a V4 wrapped content key.
 pub fn build_mjkb_v4_recipient_wrap_aad(
     context: &MjkbV4RecipientTranscriptContext<'_>,
     wrapping_algorithm_id: &str,
@@ -191,6 +196,7 @@ fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
     Sha256::digest(&outer).into()
 }
 
+/// Compute the domain-separated digest of canonical V4 metadata.
 pub fn compute_mjkb_v4_metadata_digest(
     header_bytes: &[u8],
     payload_bytes: &[u8],
@@ -223,6 +229,7 @@ pub fn compute_mjkb_v4_metadata_digest(
     Ok(Sha256::digest(&preimage).into())
 }
 
+/// Construct authenticated associated data for a V4 data record.
 pub fn build_mjkb_v4_chunk_aad(
     metadata_digest: &[u8],
     counter: u64,
@@ -254,6 +261,7 @@ pub fn build_mjkb_v4_chunk_aad(
     Ok(aad)
 }
 
+/// Construct authenticated associated data for the V4 final manifest.
 pub fn build_mjkb_v4_manifest_aad(
     metadata_digest: &[u8],
     counter: u64,
@@ -285,6 +293,7 @@ pub fn build_mjkb_v4_manifest_aad(
     Ok(aad)
 }
 
+/// Derive the 96-bit AES-GCM nonce for a V4 record counter.
 pub fn derive_mjkb_v4_stream_nonce(nonce_base: &[u8], counter: u64) -> Result<[u8; 12]> {
     if nonce_base.len() != 12 {
         return Err(MajikFileError::invalid_input(
@@ -304,6 +313,7 @@ pub fn derive_mjkb_v4_stream_nonce(nonce_base: &[u8], counter: u64) -> Result<[u
     Ok(nonce)
 }
 
+/// Return whether the supplied algorithm identifiers match the frozen initial V4 suite.
 pub fn mjkb_v4_initial_suite_is_supported(
     suite_id: &str,
     kem_key_id: &str,

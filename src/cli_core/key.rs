@@ -12,6 +12,7 @@ use super::prompt::get_passphrase;
 
 const MAX_KEY_FILE_BYTES: u64 = 16 * 1024 * 1024;
 
+/// Load a Majik Key account from a .mjkkey or supported JSON file.
 pub fn load_key_file(path: &Path) -> CliOutcome<MajikKey> {
     let mut bytes = read_file_limited(path, MAX_KEY_FILE_BYTES)?;
     let result = if bytes.starts_with(b"MJKKEY") {
@@ -31,6 +32,7 @@ pub fn load_key_file(path: &Path) -> CliOutcome<MajikKey> {
     })
 }
 
+/// Extract the public identity required to encrypt for a Majik Key account.
 pub fn to_encryption_identity(key: &MajikKey) -> CliOutcome<MajikFileEncryptionIdentity> {
     let public_key = key.get_public_key(KeyId::MlKem768).map_err(|error| {
         CliError::operation(format!("Majik Key has no ML-KEM-768 public key: {error}"))
@@ -42,6 +44,7 @@ pub fn to_encryption_identity(key: &MajikKey) -> CliOutcome<MajikFileEncryptionI
     })
 }
 
+/// Convert a Majik Key account into an additional MJKB recipient.
 pub fn to_recipient(key: &MajikKey) -> CliOutcome<MajikFileRecipient> {
     let identity = to_encryption_identity(key)?;
     Ok(MajikFileRecipient {
@@ -51,6 +54,7 @@ pub fn to_recipient(key: &MajikKey) -> CliOutcome<MajikFileRecipient> {
     })
 }
 
+/// Unlock a Majik Key account using the configured passphrase source.
 pub fn unlock_key(key: &mut MajikKey, passphrase_stdin: bool) -> CliOutcome<()> {
     if key.is_locked() {
         let passphrase = get_passphrase(passphrase_stdin, "Majik Key passphrase: ")?;
@@ -60,6 +64,7 @@ pub fn unlock_key(key: &mut MajikKey, passphrase_stdin: bool) -> CliOutcome<()> 
     Ok(())
 }
 
+/// Extract borrowed ML-KEM decryption material from an unlocked account.
 pub fn to_decryption_identity(
     key: &mut MajikKey,
     passphrase_stdin: bool,

@@ -56,6 +56,7 @@ pub struct MjkbV4ZstdFrameTracker {
 }
 
 impl MjkbV4ZstdFrameTracker {
+    /// Create a streaming Zstandard frame tracker with an explicit decoder-window ceiling.
     pub fn new(maximum_window_bytes: u64) -> Result<Self> {
         if maximum_window_bytes == 0 {
             return Err(MajikFileError::invalid_input(

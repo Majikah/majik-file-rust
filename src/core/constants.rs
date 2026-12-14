@@ -45,11 +45,15 @@ pub const MAX_FILE_SIZE_BYTES: usize = 100 * 1024 * 1024;
 
 // ─── R2 Storage Prefixes ─────────────────────────────────────────────────────
 
+/// Storage prefixes used by Majikah's R2 object layout.
 pub struct R2Prefix;
 
 impl R2Prefix {
+/// Object prefix for permanent user-owned encrypted files.
     pub const PERMANENT: &'static str = "files/user";
+/// Object prefix for temporary or publicly accessible files.
     pub const TEMPORARY: &'static str = "files/public";
+/// Object prefix for chat image assets.
     pub const CHAT_IMAGE: &'static str = "images/chats";
 }
 

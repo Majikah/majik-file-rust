@@ -60,10 +60,22 @@ fn explicit_v2_and_v3_creation_keep_the_legacy_record_surface() {
 }
 
 #[test]
-fn existing_create_api_still_defaults_to_v3() {
-    let owner = make_identity("default-v3");
-    let file = MajikFile::create(options(b"existing API stays on V3", &owner)).unwrap();
-    assert_eq!(file.to_mjkb().unwrap()[4], 0x03);
+fn create_defaults_to_v4() {
+    assert_eq!(
+        MajikFileFormatVersion::default(),
+        MajikFileFormatVersion::V4
+    );
+    let owner = make_identity("default-v4");
+    let plaintext = b"the standard create API writes V4";
+    let result = MajikFile::create(options(plaintext, &owner)).unwrap();
+    assert_eq!(result.wire_version(), 0x04);
+    let created = result
+        .as_v4()
+        .expect("default creation must return native V4 output");
+    assert_eq!(created.containers.len(), 1);
+    let binary = &created.containers[0].encrypted.binary;
+    assert_eq!(binary[4], 0x04);
+    assert_eq!(MajikFile::decrypt(binary, &owner, None).unwrap(), plaintext);
 }
 
 #[test]

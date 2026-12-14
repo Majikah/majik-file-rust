@@ -16,8 +16,11 @@ use crate::protocol::v4::MjkbV4StagingSink;
 
 use super::errors::{CliError, CliOutcome};
 
+/// Maximum accepted size of an appended signature trailer when inspecting CLI input.
 pub const MAX_SIGNATURE_TRAILER_BYTES: u64 = 16 * 1024 * 1024;
+/// Maximum in-memory buffer size used by legacy V1/V2 CLI compatibility decryption.
 pub const MAX_LEGACY_BUFFER_BYTES: u64 = 256 * 1024 * 1024;
+/// Maximum legacy JSON metadata payload length accepted by CLI parsing.
 pub const MAX_METADATA_BYTES: usize = 1024 * 1024;
 
 /// Resolve a CLI path relative to the current working directory.
@@ -132,6 +135,7 @@ pub fn read_file_limited(path: &Path, max_bytes: u64) -> CliOutcome<Vec<u8>> {
     Ok(output)
 }
 
+/// Read the size of an input file after applying the CLI's safe-open policy.
 pub fn file_len(path: &Path) -> CliOutcome<u64> {
     let file = open_readonly(path)?;
     Ok(file.metadata()?.len())
@@ -182,6 +186,7 @@ pub struct AtomicOutput {
 }
 
 impl AtomicOutput {
+    /// Create an atomic output transaction for the target path and overwrite policy.
     pub fn new(target: &Path, overwrite: bool) -> CliOutcome<Self> {
         let target = resolve_cli_path(target);
         let parent = target
@@ -209,6 +214,7 @@ impl AtomicOutput {
         })
     }
 
+    /// Return the final target path associated with this output transaction.
     pub fn target(&self) -> &Path {
         &self.target
     }
@@ -228,6 +234,7 @@ impl AtomicOutput {
         persisted.map(|_| ()).map_err(|error| error.error)
     }
 
+    /// Abort the output transaction and remove any staged destination.
     pub fn abort(&mut self) {
         self.temp.take();
     }
