@@ -454,7 +454,10 @@ fn source_version<R: Read + Seek>(source: &mut R) -> Result<u8> {
         MJKB_VERSION_V4 => Err(MajikFileError::invalid_input(
             "MJKB V4 is already current; migration accepts predecessor versions V1-V3 only",
         )),
-        version => Err(MajikFileError::unsupported_version(version, MJKB_VERSION_V4)),
+        version => Err(MajikFileError::unsupported_version(
+            version,
+            MJKB_VERSION_V4,
+        )),
     }
 }
 
@@ -524,16 +527,13 @@ fn read_v1_v2_body<R: Read + Seek>(
     source
         .seek(SeekFrom::Start(0))
         .map_err(|error| map_io_error("Unable to seek legacy migration source", error))?;
-    source
-        .read_exact(&mut body)
-        .map_err(|error| MajikFileError::format_error(format!("Truncated legacy MJKB body: {error}")))?;
+    source.read_exact(&mut body).map_err(|error| {
+        MajikFileError::format_error(format!("Truncated legacy MJKB body: {error}"))
+    })?;
     Ok(body)
 }
 
-fn inspect_v3_metadata<R: Read + Seek>(
-    source: &mut R,
-    body_len: u64,
-) -> Result<SourceMetadata> {
+fn inspect_v3_metadata<R: Read + Seek>(source: &mut R, body_len: u64) -> Result<SourceMetadata> {
     let mut header = [0_u8; MJKB_HEADER_LEN];
     read_exact_at(source, 0, &mut header, "MJKB V3 header")?;
     if header[..4] != MJKB_MAGIC || header[4] != MJKB_VERSION_STREAMING {
@@ -801,8 +801,7 @@ fn migrate_v3<R: Read + Seek + Send, S: MigrationSink>(
     let source_metadata = inspect_v3_metadata(source, envelope.container_len)?;
     let expected_source_name = source_metadata.original_name.clone();
     let expected_source_mime_type = source_metadata.mime_type.clone();
-    let declared_original_size =
-        inspect_v3_manifest(source, envelope.container_len, max_bytes)?;
+    let declared_original_size = inspect_v3_manifest(source, envelope.container_len, max_bytes)?;
     source
         .seek(SeekFrom::Start(0))
         .map_err(|error| map_io_error("Unable to rewind MJKB V3 source", error))?;
@@ -943,12 +942,8 @@ pub fn migrate_to_v4<R: Read + Seek + Send, S: MigrationSink>(
             "sourceIdentity.mlKemSecretKey",
         )?;
 
-        let (
-            max_bytes,
-            max_source_bytes,
-            max_transformed_bytes,
-            max_zstd_window_bytes,
-        ) = effective_limits(options)?;
+        let (max_bytes, max_source_bytes, max_transformed_bytes, max_zstd_window_bytes) =
+            effective_limits(options)?;
         let envelope = prepare_source_envelope(
             source,
             options.max_signature_bytes,
@@ -962,8 +957,7 @@ pub fn migrate_to_v4<R: Read + Seek + Send, S: MigrationSink>(
         }
 
         let version = source_version(source)?;
-        let (source_artifact_sha256, source_container_sha256) =
-            source_hashes(source, &envelope)?;
+        let (source_artifact_sha256, source_container_sha256) = source_hashes(source, &envelope)?;
 
         match version {
             MJKB_VERSION_LEGACY | MJKB_VERSION => migrate_v1_v2(
@@ -1015,10 +1009,10 @@ pub fn migrate_to_v4<R: Read + Seek + Send, S: MigrationSink>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::crypto::constants::IV_LENGTH;
     use crate::core::crypto::crypto_provider::{
         aes_gcm_encrypt, generate_ml_kem_keypair, generate_random_bytes, ml_kem_encapsulate,
     };
-    use crate::core::crypto::constants::IV_LENGTH;
     use crate::core::streaming::{
         encrypt_reader_to_writer, StreamingOptions, MIN_STREAM_CHUNK_SIZE,
     };
@@ -1039,9 +1033,7 @@ mod tests {
             if let Some(limit) = self.fail_after_bytes {
                 let remaining = limit.saturating_sub(self.bytes.len());
                 if remaining == 0 {
-                    return Err(io::Error::other(
-                        "injected migration sink write failure",
-                    ));
+                    return Err(io::Error::other("injected migration sink write failure"));
                 }
                 let count = bytes.len().min(remaining);
                 self.bytes.extend_from_slice(&bytes[..count]);
@@ -1106,10 +1098,10 @@ mod tests {
             payload["z"] = serde_json::Value::Bool(false);
         }
         let payload_json = serde_json::to_vec(&payload).unwrap();
-        let ciphertext =
-            aes_gcm_encrypt(&encapsulation.shared_secret, &iv, plaintext).unwrap();
+        let ciphertext = aes_gcm_encrypt(&encapsulation.shared_secret, &iv, plaintext).unwrap();
 
-        let mut output = Vec::with_capacity(MJKB_HEADER_LEN + payload_json.len() + ciphertext.len());
+        let mut output =
+            Vec::with_capacity(MJKB_HEADER_LEN + payload_json.len() + ciphertext.len());
         output.extend_from_slice(&MJKB_MAGIC);
         output.push(version);
         output.extend_from_slice(&iv);
@@ -1119,10 +1111,7 @@ mod tests {
         output
     }
 
-    fn legacy_v2_compressed(
-        identity: &MajikFileEncryptionIdentity,
-        plaintext: &[u8],
-    ) -> Vec<u8> {
+    fn legacy_v2_compressed(identity: &MajikFileEncryptionIdentity, plaintext: &[u8]) -> Vec<u8> {
         let encapsulation = ml_kem_encapsulate(&identity.ml_kem_public_key).unwrap();
         let iv = generate_random_bytes(IV_LENGTH).unwrap();
         let compressed = crate::core::compressor::majik_compressor::MajikCompressor::compress(
@@ -1138,8 +1127,7 @@ mod tests {
             "ca": "zstd"
         }))
         .unwrap();
-        let ciphertext =
-            aes_gcm_encrypt(&encapsulation.shared_secret, &iv, &compressed).unwrap();
+        let ciphertext = aes_gcm_encrypt(&encapsulation.shared_secret, &iv, &compressed).unwrap();
 
         let mut output =
             Vec::with_capacity(MJKB_HEADER_LEN + payload_json.len() + ciphertext.len());
@@ -1194,10 +1182,7 @@ mod tests {
         let mut input = Cursor::new(source);
         let mut sink = MemorySink::default();
         let mut options = MigrationOptions::new(
-            MajikFileDecryptIdentity::new(
-                &owner.encryption.fingerprint,
-                &owner.secret,
-            ),
+            MajikFileDecryptIdentity::new(&owner.encryption.fingerprint, &owner.secret),
             &owner.encryption,
         );
         options.cancellation = cancellation;
@@ -1241,14 +1226,14 @@ mod tests {
             );
             let decrypted = MajikFileV4::decrypt(
                 &sink.bytes,
-                MajikFileDecryptIdentity::new(
-                    &owner.encryption.fingerprint,
-                    &owner.secret,
-                ),
+                MajikFileDecryptIdentity::new(&owner.encryption.fingerprint, &owner.secret),
             )
             .unwrap();
             assert_eq!(decrypted.bytes, plaintext);
-            assert_eq!(decrypted.result.metadata.payload.file.original_size, plaintext.len() as u64);
+            assert_eq!(
+                decrypted.result.metadata.payload.file.original_size,
+                plaintext.len() as u64
+            );
             drop(migrated);
         }
     }
@@ -1320,10 +1305,7 @@ mod tests {
         let mut input = Cursor::new(source);
         let mut sink = MemorySink::default();
         let mut options = MigrationOptions::new(
-            MajikFileDecryptIdentity::new(
-                &owner.encryption.fingerprint,
-                &owner.secret,
-            ),
+            MajikFileDecryptIdentity::new(&owner.encryption.fingerprint, &owner.secret),
             &owner.encryption,
         );
         options.max_bytes = Some((plaintext.len() - 1) as u64);
@@ -1344,10 +1326,7 @@ mod tests {
         assert!(sink.committed);
         let decrypted = MajikFileV4::decrypt(
             &sink.bytes,
-            MajikFileDecryptIdentity::new(
-                &owner.encryption.fingerprint,
-                &owner.secret,
-            ),
+            MajikFileDecryptIdentity::new(&owner.encryption.fingerprint, &owner.secret),
         )
         .unwrap();
         assert_eq!(decrypted.bytes, plaintext);
@@ -1383,10 +1362,7 @@ mod tests {
             ..MemorySink::default()
         };
         let options = MigrationOptions::new(
-            MajikFileDecryptIdentity::new(
-                &owner.encryption.fingerprint,
-                &owner.secret,
-            ),
+            MajikFileDecryptIdentity::new(&owner.encryption.fingerprint, &owner.secret),
             &owner.encryption,
         );
         assert!(migrate_to_v4(&mut input, &mut write_failure, &options).is_err());
@@ -1441,10 +1417,7 @@ mod tests {
         let mut input = Cursor::new(source);
         let mut sink = MemorySink::default();
         let mut options = MigrationOptions::new(
-            MajikFileDecryptIdentity::new(
-                &owner.encryption.fingerprint,
-                &owner.secret,
-            ),
+            MajikFileDecryptIdentity::new(&owner.encryption.fingerprint, &owner.secret),
             &owner.encryption,
         );
         options.max_source_bytes = Some(16);
