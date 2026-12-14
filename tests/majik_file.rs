@@ -860,8 +860,8 @@ fn ml_kem_primitives_roundtrip_and_sizes() {
 
 #[test]
 fn aes_gcm_rejects_bad_lengths_and_auth_failure() {
-    let key = vec![1u8; AES_KEY_LEN];
-    let iv = vec![2u8; IV_LENGTH];
+    let key = generate_random_bytes(AES_KEY_LEN).unwrap();
+    let iv = generate_random_bytes(IV_LENGTH).unwrap();
     assert!(aes_gcm_encrypt(&key[..16], &iv, b"x").is_err());
     assert!(aes_gcm_encrypt(&key, &iv[..8], b"x").is_err());
     let ct = aes_gcm_encrypt(&key, &iv, b"hello").unwrap();
@@ -869,7 +869,7 @@ fn aes_gcm_rejects_bad_lengths_and_auth_failure() {
         aes_gcm_decrypt(&key, &iv, &ct).unwrap().as_deref(),
         Some(&b"hello"[..])
     );
-    let bad_key = vec![9u8; AES_KEY_LEN];
+    let bad_key = generate_random_bytes(AES_KEY_LEN).unwrap();
     assert!(aes_gcm_decrypt(&bad_key, &iv, &ct).unwrap().is_none());
 }
 

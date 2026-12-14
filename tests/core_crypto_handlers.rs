@@ -19,8 +19,10 @@ fn hash_algorithms_are_shared_with_majik_signature() {
 
 #[test]
 fn aes_gcm_registry_adapter_round_trips_aad() {
-    let key = [0x5a; 32];
-    let nonce = [0xa5; AES_256_GCM_NONCE_BYTES];
+    let mut key = [0_u8; 32];
+    let mut nonce = [0_u8; AES_256_GCM_NONCE_BYTES];
+    getrandom::fill(&mut key).expect("OS cryptographic randomness is available");
+    getrandom::fill(&mut nonce).expect("OS cryptographic randomness is available");
     let ciphertext = AES_256_GCM_HANDLER
         .encrypt(EncryptionInput {
             key: &key,
