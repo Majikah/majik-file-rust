@@ -82,6 +82,7 @@ pub struct MjkbV4RecipientKeyEnvelope {
 }
 
 impl MjkbV4RecipientKeyEnvelope {
+    /// Construct a recipient envelope from the suite, container ID, and recipient wrappers.
     pub fn new(
         suite_id: impl Into<String>,
         container_id: Vec<u8>,
