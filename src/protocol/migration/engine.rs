@@ -332,7 +332,7 @@ fn source_hashes<R: Read + Seek>(
         .map_err(|error| map_io_error("Unable to seek migration source for hashing", error))?;
 
     let mut remaining = envelope.container_len;
-    let mut buffer = [0_u8; 64 * 1024];
+    let mut buffer = Zeroizing::new([0_u8; 64 * 1024]);
     let mut container_hasher = Sha256::new();
     let mut artifact_hasher = Sha256::new();
 
@@ -351,8 +351,6 @@ fn source_hashes<R: Read + Seek>(
         artifact_hasher.update(&buffer[..read]);
         remaining -= read as u64;
     }
-    buffer.zeroize();
-
     if let Some(signature) = envelope.signature_raw_bytes.as_deref() {
         let signature_len = u32::try_from(signature.len()).map_err(|_| {
             MajikFileError::format_error("MJKS signature length exceeds its wire representation")
@@ -707,57 +705,60 @@ fn migrate_v1_v2<R: Read + Seek, S: MigrationSink>(
     max_transformed_bytes: u64,
     max_zstd_window_bytes: u64,
 ) -> Result<MigrationResult> {
-    let body = read_v1_v2_body(source, envelope.container_len, max_source_bytes)?;
-    if body.len() < MJKB_HEADER_LEN + 2 {
-        return Err(MajikFileError::format_error(
-            "Legacy MJKB source is too short to contain a payload and ciphertext",
-        ));
-    }
-    let payload_len = u32::from_be_bytes(
-        body[17..21]
-            .try_into()
-            .expect("fixed MJKB header length was checked"),
-    ) as usize;
-    let payload_end = MJKB_HEADER_LEN
-        .checked_add(payload_len)
-        .ok_or_else(|| MajikFileError::format_error("Legacy MJKB payload length overflow"))?;
-    if payload_len == 0 || payload_len > MAX_LEGACY_JSON_PAYLOAD_BYTES {
-        return Err(MajikFileError::format_error(
-            "Legacy MJKB JSON payload exceeds the 1 MiB migration limit",
-        ));
-    }
-    if payload_end >= body.len() {
-        return Err(MajikFileError::format_error(
-            "Legacy MJKB payload is truncated or ciphertext is missing",
-        ));
-    }
+    let parsed = {
+        let body = read_v1_v2_body(source, envelope.container_len, max_source_bytes)?;
+        if body.len() < MJKB_HEADER_LEN + 2 {
+            return Err(MajikFileError::format_error(
+                "Legacy MJKB source is too short to contain a payload and ciphertext",
+            ));
+        }
+        let payload_len = u32::from_be_bytes(
+            body[17..21]
+                .try_into()
+                .expect("fixed MJKB header length was checked"),
+        ) as usize;
+        let payload_end = MJKB_HEADER_LEN
+            .checked_add(payload_len)
+            .ok_or_else(|| MajikFileError::format_error("Legacy MJKB payload length overflow"))?;
+        if payload_len == 0 || payload_len > MAX_LEGACY_JSON_PAYLOAD_BYTES {
+            return Err(MajikFileError::format_error(
+                "Legacy MJKB JSON payload exceeds the 1 MiB migration limit",
+            ));
+        }
+        if payload_end >= body.len() {
+            return Err(MajikFileError::format_error(
+                "Legacy MJKB payload is truncated or ciphertext is missing",
+            ));
+        }
 
-    let actual_container_sha256: [u8; 32] = Sha256::digest(&body).into();
-    if actual_container_sha256 != source_container_sha256 {
-        return Err(MajikFileError::decryption_failed(
-            "Migration source changed between provenance hashing and legacy decryption",
-            None,
-        ));
-    }
-    let parsed = parse_mjkb_with_protocol(&body)?;
-    drop(body);
+        let actual_container_sha256: [u8; 32] = Sha256::digest(&body).into();
+        if actual_container_sha256 != source_container_sha256 {
+            return Err(MajikFileError::decryption_failed(
+                "Migration source changed between provenance hashing and legacy decryption",
+                None,
+            ));
+        }
+        parse_mjkb_with_protocol(&body)?
+    };
     if parsed.version.as_u8() != version {
         return Err(MajikFileError::format_error(
             "MJKB legacy parser returned a different declared version",
         ));
     }
 
-    let metadata = SourceMetadata {
-        original_name: parsed.decoded.payload.n().map(str::to_owned),
-        mime_type: parsed.decoded.payload.m().map(str::to_owned),
+    let (metadata, decrypted) = {
+        let metadata = SourceMetadata {
+            original_name: parsed.decoded.payload.n().map(str::to_owned),
+            mime_type: parsed.decoded.payload.m().map(str::to_owned),
+        };
+        let decrypted = decrypt_legacy_whole_buffer_with_limits(
+            &parsed.decoded,
+            &options.source_identity,
+            max_bytes,
+            max_zstd_window_bytes,
+        )?;
+        (metadata, decrypted)
     };
-    let decrypted = decrypt_legacy_whole_buffer_with_limits(
-        &parsed.decoded,
-        &options.source_identity,
-        max_bytes,
-        max_zstd_window_bytes,
-    )?;
-    drop(parsed);
     let plaintext = Zeroizing::new(decrypted.bytes);
     let file = target_metadata(metadata, options, plaintext.len() as u64);
     let compression_applied = options
@@ -838,20 +839,21 @@ fn migrate_v3<R: Read + Seek + Send, S: MigrationSink>(
             let cancellation = options.cancellation;
             let expected_source_hash = source_container_sha256;
             let decrypt_handle = scope.spawn(move || {
-                let mut pipe_writer = ChannelWriter { sender };
-                let mut decrypt_options = StreamingOptions {
-                    max_bytes: Some(max_bytes),
-                    cancellation,
-                    ..StreamingOptions::default()
+                let result = {
+                    let mut pipe_writer = ChannelWriter { sender };
+                    let mut decrypt_options = StreamingOptions {
+                        max_bytes: Some(max_bytes),
+                        cancellation,
+                        ..StreamingOptions::default()
+                    };
+                    decrypt_reader_to_writer_with_limits(
+                        &mut bounded_source,
+                        &mut pipe_writer,
+                        source_identity,
+                        &mut decrypt_options,
+                        Some(max_zstd_window_bytes),
+                    )
                 };
-                let result = decrypt_reader_to_writer_with_limits(
-                    &mut bounded_source,
-                    &mut pipe_writer,
-                    source_identity,
-                    &mut decrypt_options,
-                    Some(max_zstd_window_bytes),
-                );
-                drop(pipe_writer);
                 let remaining = bounded_source.remaining();
                 let actual_source_hash = bounded_source.finish();
                 match result {
