@@ -20,7 +20,7 @@ fn fixture() -> Value {
     serde_json::from_str(FIXTURE_JSON).expect("shared MJKB V4 fixture must parse")
 }
 
-fn string<'a>(value: &'a Value) -> &'a str {
+fn string(value: &Value) -> &str {
     value.as_str().expect("fixture value must be a JSON string")
 }
 
