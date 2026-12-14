@@ -1,9 +1,12 @@
 # Majik File — Rust
 
-[![Crates.io](https://img.shields.io/crates/v/majik-file.svg?logo=rust)](https://crates.io/crates/majik-file)
-[![Documentation](https://docs.rs/majik-file/badge.svg)](https://docs.rs/majik-file)
-[![License](https://img.shields.io/badge/License-Apache_2.0-D34516.svg)](https://opensource.org/licenses/Apache-2.0)
-[![Rust](https://img.shields.io/badge/Rust-1.89%2B-D34516)](https://www.rust-lang.org/)
+
+[![Developed by Zelijah](https://img.shields.io/badge/Developed%20by-Zelijah-red?logo=github&logoColor=white&style=for-the-badge)](https://thezelijah.world) ![GitHub Sponsors](https://img.shields.io/github/sponsors/jedlsf?style=for-the-badge&label=Sponsors&link=https%3A%2F%2Fgithub.com%2Fsponsors%2Fjedlsf)
+
+
+[![Crates.io](https://img.shields.io/crates/v/majik-file?logo=rust)](https://crates.io/crates/majik-file) ![crates downloads](https://img.shields.io/crates/d/majik-file?logo=rust&color=D34516&label=Downloads) [![Socket Badge](https://badge.socket.dev/cargo/package/majik-file)](https://badge.socket.dev/cargo/package/majik-file) [![Documentation](https://docs.rs/majik-file/badge.svg)](https://docs.rs/majik-file) [![License](https://img.shields.io/badge/License-Apache_2.0-D34516.svg)](./LICENSE) ![Rust](https://img.shields.io/badge/Rust-1.88%2B-D34516)
+
+[![IANA MJKB](https://img.shields.io/badge/IANA-vnd.majikah.bundle-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.bundle)
 
 **Majik File** is the native Rust SDK for creating, reading, migrating, and streaming encrypted Majik Binary Containers (MJKB). It is the Rust counterpart to [`@majikah/majik-file`](https://github.com/Majikah/majik-file); the TypeScript SDK and shared conformance corpus define the behavioral and wire-format reference.
 
