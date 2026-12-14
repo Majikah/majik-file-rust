@@ -16,6 +16,7 @@ pub mod cli;
 #[cfg(feature = "cli")]
 pub mod cli_core;
 pub mod core;
+pub mod creation;
 pub mod majik_file;
 pub mod majik_file_v4;
 pub mod protocol;
@@ -30,6 +31,7 @@ pub use crate::core::streaming::*;
 pub use crate::core::types::*;
 pub use crate::core::utils::*;
 pub use crate::core::validator::*;
+pub use crate::creation::*;
 pub use crate::majik_file::*;
 pub use crate::majik_file_v4::*;
 pub use crate::protocol::v4::*;

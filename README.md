@@ -7,7 +7,7 @@
 
 **Platform-agnostic post-quantum file encryption** for the Majikah ecosystem. This crate is the Rust port of [`@majikah/majik-file`](https://github.com/Majikah/majik-file). The TypeScript implementation is the behavioral and wire-format source of truth.
 
-It reads MJKB V1–V4 containers and provides explicit V4 shared/per-recipient encryption APIs alongside the V1–V3 compatibility surface. The Rust `MajikFile::create()` convenience writer intentionally remains on V3; use `MajikFileV4` to opt into V4. Encryption and decryption are offline and use **ML-KEM-768 (FIPS 203) + AES-256-GCM**, with optional Zstandard compression.
+It reads MJKB V1–V4 containers and provides explicit V4 shared/per-recipient encryption APIs alongside the V1–V3 compatibility surface. The Rust `MajikFile::create()` convenience writer intentionally remains on V3; use `MajikFile::create_with_format()` or `create_versioned()` to opt into V4. Encryption and decryption are offline and use **ML-KEM-768 (FIPS 203) + AES-256-GCM**, with optional Zstandard compression.
 
 
 ## Native Rust CLI
@@ -31,6 +31,59 @@ mjkb --help
 - TypeScript `MajikFile.toJSON()` omits `compression_alg`. Rust follows that serializer behavior; a custom codec identifier remains in the v2 binary payload's `ca` field.
 
 The MJKB format version and JSON record schema version are separate axes. A v2 binary may be stored alongside a legacy schema-v0 JSON record.
+
+
+## Version-aware creation API
+
+Use `MajikFile::create_with_format` when selecting a specific format, or
+`MajikFile::create_versioned` when configuring V4 distribution and stream
+options. The existing `MajikFile::create()` method remains V3 by default in
+the current 1.x compatibility line.
+
+```rust
+use majik_file::{
+    MajikFile, MajikFileCreateOptions, MajikFileCreationResult,
+    MajikFileFormatVersion, MajikFileVersionedCreateOptions,
+};
+use majik_file::protocol::v4::MjkbV4DistributionMode;
+
+let options = MajikFileCreateOptions::new(
+    plaintext,
+    "user-123",
+    owner_public_identity,
+);
+
+// Explicit V3: returns the established JSON-backed MajikFile record.
+let legacy = MajikFile::create_with_format(options, MajikFileFormatVersion::V3)?;
+
+// Or configure a V4 shared / per-recipient output. V4 returns its native
+// deterministic-CBOR metadata and encrypted container(s), not a legacy record.
+let options = MajikFileVersionedCreateOptions::new(
+    file_options,
+    MajikFileFormatVersion::V4,
+)
+.with_v4_distribution(MjkbV4DistributionMode::Shared);
+
+let created = MajikFile::create_versioned(options)?;
+match created {
+    MajikFileCreationResult::Legacy { file, .. } => {
+        let binary = file.to_mjkb()?;
+    }
+    MajikFileCreationResult::V4(file) => {
+        // record_id and user_id are application metadata; persist them separately.
+        let binary = &file.containers[0].encrypted.binary;
+    }
+}
+```
+
+V4 creation through this in-memory facade follows the MIME-based Zstandard
+compression policy by default and enforces the 100 MiB memory-facade limit.
+Use `with_v4_compression(false)` or `with_v4_options(...)` to override stream
+settings. Custom compression codecs remain a V2-only feature and are rejected
+for explicit V3/V4 requests rather than silently changing the selected format.
+Per-recipient mode returns one independent V4 container for the owner and
+each deduplicated additional recipient. The `recipient_fingerprint` field
+identifies each output.
 
 ## MJKB V4 conformance corpus
 
