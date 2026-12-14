@@ -740,7 +740,7 @@ fn migrate_v1_v2<R: Read + Seek, S: MigrationSink>(
         }
 
         let actual_container_sha256: [u8; 32] = Sha256::digest(&body).into();
-        if actual_container_sha256 != source_container_sha256 {
+        if actual_container_sha256 != hashes.source_container_sha256 {
             return Err(MajikFileError::decryption_failed(
                 "Migration source changed between provenance hashing and legacy decryption",
                 None,
@@ -848,7 +848,7 @@ fn migrate_v3<R: Read + Seek + Send, S: MigrationSink>(
                 let result = {
                     let mut pipe_writer = ChannelWriter { sender };
                     let mut decrypt_options = StreamingOptions {
-                        max_bytes: Some(max_bytes),
+                        max_bytes: Some(limits.max_bytes),
                         cancellation,
                         ..StreamingOptions::default()
                     };
@@ -857,7 +857,7 @@ fn migrate_v3<R: Read + Seek + Send, S: MigrationSink>(
                         &mut pipe_writer,
                         source_identity,
                         &mut decrypt_options,
-                        Some(max_zstd_window_bytes),
+                        Some(limits.max_zstd_window_bytes),
                     )
                 };
                 let remaining = bounded_source.remaining();
@@ -887,9 +887,9 @@ fn migrate_v3<R: Read + Seek + Send, S: MigrationSink>(
                 },
                 target_options(
                     options,
-                    max_bytes,
-                    max_transformed_bytes,
-                    max_zstd_window_bytes,
+                    limits.max_bytes,
+                    limits.max_transformed_bytes,
+                    limits.max_zstd_window_bytes,
                     compression_applied,
                 ),
             );
@@ -931,8 +931,8 @@ fn migrate_v3<R: Read + Seek + Send, S: MigrationSink>(
         target,
         provenance: provenance(
             MJKB_VERSION_STREAMING,
-            source_artifact_sha256,
-            source_container_sha256,
+            hashes.source_artifact_sha256,
+            hashes.source_container_sha256,
             source_plaintext_sha256,
             target_container_sha256,
             envelope.signature_raw_bytes.clone(),
