@@ -25,8 +25,8 @@ use crate::core::streaming::{
 use crate::core::types::{
     MajikFileDecryptIdentity, MajikFileEncryptionIdentity, MajikFileRecipient,
 };
-use crate::core::utils::should_compress_mime;
 use crate::core::crypto::zeroize::Zeroizing;
+use crate::core::utils::should_compress_mime;
 use crate::protocol::legacy::decrypt::decrypt_legacy_whole_buffer_with_limits;
 use crate::protocol::protocol_dispatcher::parse_mjkb_with_protocol;
 use crate::protocol::v4::{
@@ -364,7 +364,10 @@ fn source_hashes<R: Read + Seek>(
         .seek(SeekFrom::Start(0))
         .map_err(|error| map_io_error("Unable to rewind migration source", error))?;
 
-    Ok((artifact_hasher.finalize().into(), container_hasher.finalize().into()))
+    Ok((
+        artifact_hasher.finalize().into(),
+        container_hasher.finalize().into(),
+    ))
 }
 
 fn prepare_source_envelope<R: Read + Seek>(
@@ -427,12 +430,7 @@ fn prepare_source_envelope<R: Read + Seek>(
             .try_reserve_exact(signature_len)
             .map_err(|_| MajikFileError::size_exceeded(signature_len, max_signature_bytes))?;
         signature.resize(signature_len, 0);
-        read_exact_at(
-            source,
-            container_len,
-            &mut signature,
-            "MJKS signature JSON",
-        )?;
+        read_exact_at(source, container_len, &mut signature, "MJKS signature JSON")?;
         (container_len, Some(signature))
     } else {
         (artifact_len, None)
