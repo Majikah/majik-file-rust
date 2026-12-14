@@ -665,10 +665,10 @@ fn target_options(
     MjkbV4ContainerEncryptOptions {
         compression_applied,
         stream: MjkbV4StreamOptions {
-            max_bytes: Some(limits.max_bytes),
+            max_bytes: Some(max_bytes),
             max_transformed_bytes: Some(max_transformed_bytes),
             compression_level: options.compression_level,
-            max_zstd_window_bytes: Some(limits.max_zstd_window_bytes),
+            max_zstd_window_bytes: Some(max_zstd_window_bytes),
         },
     }
 }
