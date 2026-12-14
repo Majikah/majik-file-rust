@@ -12,11 +12,14 @@ It reads MJKB V1–V4 containers and provides explicit V4 shared/per-recipient e
 
 ## Native Rust CLI
 
-This crate includes an optional native `mjkb` command-line interface. Build or install it with `--features cli`; normal library builds remain free of CLI dependencies. The CLI reads Majik Key `.mjkkey` and JSON accounts, defaults to streaming MJKB V3, and exposes V4 through an explicit `--format v4` option. See [CLI_README.md](CLI_README.md) for installation, commands, passphrase handling and security boundaries.
+This crate includes an optional native `mjkb` command-line interface. Build or install it with `--features cli`; normal library builds remain free of CLI dependencies. The CLI reads Majik Key `.mjkkey` and JSON accounts, defaults to streaming MJKB V3, exposes V4 through an explicit `--format v4` option, and includes `mjkb migrate` for transactional V1–V3 to V4 migration. See [CLI_README.md](CLI_README.md) for installation, command options, passphrase handling, migration provenance and security boundaries.
 
 ```bash
 cargo install majik-file --features cli
 mjkb --help
+
+# Authenticate a legacy container and write a new V4 container
+mjkb migrate ./legacy.mjkb --source-key ./source.mjkkey
 ```
 
 ## Compatibility contract

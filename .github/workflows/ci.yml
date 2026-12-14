@@ -109,7 +109,7 @@ jobs:
           MAJIK_FILE_INTEROP_RECIPIENT_IDENTITY: ${{ runner.temp }}/majik-file-v4-interop/participant-identity.json
           MAJIK_FILE_INTEROP_WORKDIR: ${{ runner.temp }}/majik-file-v4-interop/outputs
           MAJIK_FILE_PASSPHRASE: "CI-only-interoperability-passphrase-2026-12-13"
-        run: cargo test --locked --test mjkb_v4_typescript_cli_compat -- --ignored --nocapture
+        run: cargo test --locked --features cli --test mjkb_v4_typescript_cli_compat -- --ignored --nocapture
 
       - name: Exercise native mjkb CLI against real Majik Key accounts
         env:

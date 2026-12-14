@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use tempfile::{Builder, NamedTempFile};
 
 use crate::core::error::{MajikFileError, Result as FileResult};
+use crate::protocol::migration::MigrationSink;
 use crate::protocol::v4::MjkbV4StagingSink;
 
 use super::errors::{CliError, CliOutcome};
@@ -268,6 +269,17 @@ impl MjkbV4StagingSink for AtomicOutput {
     }
 
     fn abort(&mut self, _reason: &MajikFileError) {
+        AtomicOutput::abort(self);
+    }
+}
+
+impl MigrationSink for AtomicOutput {
+    fn commit(&mut self) -> FileResult<()> {
+        AtomicOutput::commit(self)
+            .map_err(|error| MajikFileError::legacy_migration_failed(Some(Box::new(error))))
+    }
+
+    fn abort(&mut self) {
         AtomicOutput::abort(self);
     }
 }

@@ -26,6 +26,7 @@ cargo build --release --features cli --bin mjkb
 ```text
 mjkb encrypt <input> --key <owner.mjkkey> [options]
 mjkb decrypt <input.mjkb> --key <recipient.mjkkey> [options]
+mjkb migrate <input.mjkb> --source-key <source.mjkkey> [options]
 mjkb inspect <input.mjkb>
 mjkb validate <input.mjkb> [--verify-with <recipient.mjkkey>]
 mjkb algorithms
@@ -51,6 +52,51 @@ mjkb encrypt ./report.pdf --key ./owner.mjkkey \
 
 V4 is explicitly opt-in. It does not change the library facade or its V3
 default. Per-recipient mode writes a separate `.mjkb` file per participant.
+
+### Migration to V4
+
+`migrate` authenticates a V1, V2, or V3 source and writes a new V4
+container through the library's transactional migration engine. It never
+copies an old MJKS trailer onto the V4 destination.
+
+```bash
+# Use the source account as the V4 owner (default)
+mjkb migrate ./legacy.mjkb --source-key ./owner.mjkkey
+
+# Re-encrypt for a different V4 owner and additional recipients
+mjkb migrate ./legacy.mjkb --source-key ./legacy-recipient.mjkkey \
+  --target-key ./new-owner.mjkkey \
+  --recipient ./alice.mjkkey --recipient ./bob.mjkkey \
+  --output ./migrated.v4.mjkb
+
+# Machine-readable provenance
+mjkb --json migrate ./legacy.mjkb --source-key ./owner.mjkkey
+```
+
+Options:
+
+- `--source-key` (alias `--key`) identifies the account that can decrypt the
+  existing container. Its passphrase uses the normal passphrase resolution
+  rules below.
+- `--target-key` selects the new V4 owner. When omitted, the source account is
+  also the V4 owner.
+- Repeat `--recipient` to add V4 recipients. The target owner is included
+  automatically and duplicate recipients are removed.
+- `--target-format v4` is explicit; V4 is currently the only migration target.
+- `--output` selects the destination file. By default, `legacy.mjkb` becomes
+  `legacy.v4.mjkb`.
+- `--overwrite` replaces an existing destination. Migration never writes
+  over its source file.
+- `--max-bytes` limits decrypted plaintext; the migration engine defaults to
+  100 MiB when omitted.
+
+The JSON result includes source and target versions, byte/chunk counts,
+independent SHA-256 provenance digests, source metadata-integrity status, and
+the attached source signature's verification/scope status. An attached MJKS
+trailer is reported as unverified source-only evidence; the CLI reports its
+raw-evidence hash, not a claim that it signed the V4 output. V1/V2 metadata is
+not authenticated by those formats' AEAD; V3 source metadata is authenticated
+by the streaming AEAD.
 
 ### Decryption, inspection and validation
 
