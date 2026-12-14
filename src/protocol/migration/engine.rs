@@ -293,14 +293,49 @@ fn read_exact_at<R: Read + Seek>(
         .map_err(|error| MajikFileError::format_error(format!("Truncated {context}: {error}")))
 }
 
-fn hash_range<R: Read + Seek>(source: &mut R, start: u64, length: u64) -> Result<[u8; 32]> {
+struct BoundedHashingReader<'a, R: Read + Seek> {
+    inner: Take<&'a mut R>,
+    hasher: Sha256,
+}
+
+impl<'a, R: Read + Seek> BoundedHashingReader<'a, R> {
+    fn new(source: &'a mut R, length: u64) -> Self {
+        Self {
+            inner: source.take(length),
+            hasher: Sha256::new(),
+        }
+    }
+
+    fn remaining(&self) -> u64 {
+        self.inner.limit()
+    }
+
+    fn finish(self) -> [u8; 32] {
+        self.hasher.finalize().into()
+    }
+}
+
+impl<R: Read + Seek> Read for BoundedHashingReader<'_, R> {
+    fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
+        let count = self.inner.read(output)?;
+        self.hasher.update(&output[..count]);
+        Ok(count)
+    }
+}
+
+fn source_hashes<R: Read + Seek>(
+    source: &mut R,
+    envelope: &SourceEnvelope,
+) -> Result<([u8; 32], [u8; 32])> {
     source
-        .seek(SeekFrom::Start(start))
+        .seek(SeekFrom::Start(0))
         .map_err(|error| map_io_error("Unable to seek migration source for hashing", error))?;
 
-    let mut remaining = length;
+    let mut remaining = envelope.container_len;
     let mut buffer = [0_u8; 64 * 1024];
-    let mut hasher = Sha256::new();
+    let mut container_hasher = Sha256::new();
+    let mut artifact_hasher = Sha256::new();
+
     while remaining > 0 {
         let count = usize::try_from(remaining.min(buffer.len() as u64))
             .map_err(|_| MajikFileError::format_error("Migration hash range exceeds usize"))?;
@@ -312,11 +347,26 @@ fn hash_range<R: Read + Seek>(source: &mut R, start: u64, length: u64) -> Result
                 "Migration source ended before its declared length",
             ));
         }
-        hasher.update(&buffer[..read]);
+        container_hasher.update(&buffer[..read]);
+        artifact_hasher.update(&buffer[..read]);
         remaining -= read as u64;
     }
     buffer.zeroize();
-    Ok(hasher.finalize().into())
+
+    if let Some(signature) = envelope.signature_raw_bytes.as_deref() {
+        let signature_len = u32::try_from(signature.len()).map_err(|_| {
+            MajikFileError::format_error("MJKS signature length exceeds its wire representation")
+        })?;
+        artifact_hasher.update(signature);
+        artifact_hasher.update(signature_len.to_be_bytes());
+        artifact_hasher.update(MJKS_MAGIC);
+    }
+
+    source
+        .seek(SeekFrom::Start(0))
+        .map_err(|error| map_io_error("Unable to rewind migration source", error))?;
+
+    Ok((artifact_hasher.finalize().into(), container_hasher.finalize().into()))
 }
 
 fn prepare_source_envelope<R: Read + Seek>(
@@ -683,6 +733,13 @@ fn migrate_v1_v2<R: Read + Seek, S: MigrationSink>(
         ));
     }
 
+    let actual_container_sha256: [u8; 32] = Sha256::digest(&body).into();
+    if actual_container_sha256 != source_container_sha256 {
+        return Err(MajikFileError::decryption_failed(
+            "Migration source changed between provenance hashing and legacy decryption",
+            None,
+        ));
+    }
     let parsed = parse_mjkb_with_protocol(&body)?;
     drop(body);
     if parsed.version.as_u8() != version {
@@ -769,9 +826,11 @@ fn migrate_v3<R: Read + Seek + Send, S: MigrationSink>(
 
     let (target, decrypted): (MjkbV4ContainerEncryptionResult, StreamingDecryptResult) =
         std::thread::scope(|scope| {
-            let mut bounded_source: Take<&mut R> = (&mut *source).take(envelope.container_len);
+            let mut bounded_source =
+                BoundedHashingReader::new(&mut *source, envelope.container_len);
             let source_identity = options.source_identity;
             let cancellation = options.cancellation;
+            let expected_source_hash = source_container_sha256;
             let decrypt_handle = scope.spawn(move || {
                 let mut pipe_writer = ChannelWriter { sender };
                 let mut decrypt_options = StreamingOptions {
@@ -787,12 +846,18 @@ fn migrate_v3<R: Read + Seek + Send, S: MigrationSink>(
                     Some(max_zstd_window_bytes),
                 );
                 drop(pipe_writer);
+                let remaining = bounded_source.remaining();
+                let actual_source_hash = bounded_source.finish();
                 match result {
-                    Ok(decrypted) if bounded_source.limit() != 0 => Err(
-                        MajikFileError::format_error(
-                            "MJKB V3 source contains bytes after its authenticated final manifest",
-                        ),
-                    ),
+                    Ok(_) if remaining != 0 => Err(MajikFileError::format_error(
+                        "MJKB V3 source contains bytes after its authenticated final manifest",
+                    )),
+                    Ok(_) if actual_source_hash != expected_source_hash => {
+                        Err(MajikFileError::decryption_failed(
+                            "Migration source changed between provenance hashing and V3 decryption",
+                            None,
+                        ))
+                    }
                     other => other,
                 }
             });
