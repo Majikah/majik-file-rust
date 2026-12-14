@@ -144,7 +144,7 @@ impl MajikCompressor {
             if next_len as u64 > max_output_bytes {
                 return Err(MajikFileError::size_exceeded(next_len, max_output_usize));
             }
-            output.try_reserve(count).map_err(|_| {
+            output.try_reserve_exact(count).map_err(|_| {
                 MajikFileError::size_exceeded(next_len, max_output_usize)
             })?;
             output.extend_from_slice(&buffer[..count]);
