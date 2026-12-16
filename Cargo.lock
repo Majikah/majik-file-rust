@@ -2185,9 +2185,9 @@ dependencies = [
 
 [[package]]
 name = "majik-signature"
-version = "2.2.0"
+version = "2.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "de3672052158c59f3c906547979f4bc2f1ca1690c2aa905983ea3e93b05e5c29"
+checksum = "17158e83de6c7556c21cf3e5d9a467aef889af6eae4676a47743a61121030d98"
 dependencies = [
  "base64 0.23.1",
  "ciborium",
